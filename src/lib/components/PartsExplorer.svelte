@@ -470,7 +470,7 @@
 								/>
 								<button type="button" onclick={() => setQty(part.id, (qty[part.id] ?? 1) + 1)} aria-label="Increase quantity"><Plus size={15} /></button>
 							</div>
-							<button type="button" class="btn-primary add" onclick={() => handleAdd(part)}>Add</button>
+							<button type="button" class="btn-primary add" onclick={() => handleAdd(part)}>Add to Cart</button>
 						</div>
 
 						<!-- <h4>Description</h4>
@@ -677,7 +677,7 @@
 		min-height: 0;
 		overflow: auto;
 		padding: 12px;
-		overscroll-behavior: contain;
+		overscroll-behavior: auto;
 	}
 
 	@media (min-width: 861px) {

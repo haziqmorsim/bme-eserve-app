@@ -99,7 +99,7 @@
     </section>
 {:else if tab === 'projects'}
     <section>
-        <ProjectManager projects={data.projects} supabase={data.supabase} />
+        <ProjectManager projects={data.projects} boilers={data.boilers} boilerProjects={data.boilerProjects} supabase={data.supabase} />
     </section>
 {:else if tab === 'boilers'}
     <section>

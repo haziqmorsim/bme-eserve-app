@@ -13,10 +13,22 @@
     import SortHeader from "./SortHeader.svelte";
     import { logAction, activityLabel } from "$lib/activity";
 
-    let { projects, supabase }: { 
+    let { projects, boilers = [], boilerProjects = [], supabase }: { 
         projects: any[]; 
+        boilers?: any[];
+        boilerProjects?: { boiler_id: string; project_id: string }[];
         supabase: SupabaseClient 
     } = $props();
+
+    let boilerOptions = $derived(
+        [...boilers]
+            .map((b: any) => ({ id: b.id as string, label: ((b.name ?? '').toString().trim() || b.code || 'Unnamed boiler') as string }))
+            .sort((a, b) => a.label.localeCompare(b.label))
+    );
+
+    function boilerIdsOf(projectId: string): string[] {
+        return boilerProjects.filter((bp) => bp.project_id === projectId).map((bp) => bp.boiler_id);
+    }
 
     const pageSize = 20;
     let search = $state('');
@@ -71,7 +83,7 @@
     });
 
     function blank() {
-        return { project_no: '', name: '', location: ''};
+        return { project_no: '', name: '', location: '', boiler_id: '' };
     }
     function startNew() {
         form = blank();
@@ -81,7 +93,7 @@
     }
 
     function startEdit(p: any) {
-        form = { ...p };
+        form = { ...p, boiler_id: boilerIdsOf(p.id)[0] ?? '' };
         err = '';
         fieldErr = {};
         editing = p.id;
@@ -107,6 +119,22 @@
         return Object.keys(e).length === 0;
     }
 
+    async function syncBoiler(projectId: string): Promise<string | null> {
+        const current = editing === 'new' ? [] : boilerIdsOf(projectId);
+        const previous = current[0] ?? '';
+        const wanted: string = form.boiler_id ?? '';
+        if (previous === wanted) return null;
+        if (previous) {
+            const del = await supabase.from('boiler_projects').delete().eq('project_id', projectId).eq('boiler_id', previous);
+            if (del.error) return del.error.message;
+        }
+        if (wanted) {
+            const ins = await supabase.from('boiler_projects').upsert({ boiler_id: wanted, project_id: projectId }, { onConflict: 'boiler_id,project_id', ignoreDuplicates: true });
+            if (ins.error) return ins.error.message;
+        }
+        return null;
+    }
+
     async function save() {
         if (!validate()) return;
         busy = true;
@@ -117,11 +145,20 @@
             location: form.location.trim()
         };
         const resp = editing === 'new' 
-            ? await supabase.from('projects').insert(payload) 
+            ? await supabase.from('projects').insert(payload).select('id').single() 
             : await supabase.from('projects').update(payload).eq('id', editing);
         if (resp.error) {
             busy = false;
             err = resp.error.message;
+            return;
+        }
+        const projectId: string = editing === 'new' ? (resp.data as any).id : (editing as string);
+        const linkErr = await syncBoiler(projectId);
+        if (linkErr) {
+            busy = false;
+            err = `The project was saved, but its boiler could not be updated: ${linkErr}`;
+            try { await invalidateAll(); } catch {}
+            if (editing === 'new') editing = projectId;
             return;
         }
         logAction(editing === 'new' ? 'project_created' : 'project_updated', { name: activityLabel(payload.name ? `${payload.project_no} – ${payload.name}` : payload.project_no) });
@@ -272,7 +309,15 @@
                 <input bind:value={form.name} placeholder="Boilermech Sdn Bhd" class:invalid={fieldErr.name} />
                 {#if fieldErr.name}<span class="field-err">{fieldErr.name}</span>{/if}
             </label>
-            <label>Location <span class="required">*</span>
+            <label class="col-1">Boiler
+                <select bind:value={form.boiler_id}>
+                    <option value="">Select a boiler</option>
+                    {#each boilerOptions as b (b.id)}
+                        <option value={b.id}>{b.label}</option>
+                    {/each}
+                </select>
+            </label>
+            <label class="col-1">Location <span class="required">*</span>
                 <input bind:value={form.location} placeholder="Subang Jaya" class:invalid={fieldErr.location} />
                 {#if fieldErr.location}<span class="field-err">{fieldErr.location}</span>{/if}
             </label>
@@ -342,6 +387,16 @@
         color: var(--bme-muted);
         display: inline-flex;
         pointer-events: none;
+    }
+
+    .col-1 {
+        grid-column: 1;
+    }
+
+    @media (max-width: 640px) {
+        .col-1 {
+            grid-column: 1 / -1;
+        }
     }
 
     .adm-bar .btn-primary {
