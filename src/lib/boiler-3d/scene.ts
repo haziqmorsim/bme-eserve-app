@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { GrateType } from '$lib/boiler-design';
 import { FLOW_LEGEND, SECTION_COLORS, type FlowKind } from './legend';
-
 export { FLOW_LEGEND, SECTION_COLORS, type FlowKind };
 
 const FLOW_COLOR: Record<FlowKind, string> = Object.fromEntries(
@@ -17,6 +16,7 @@ export type SceneLabel = {
     small?: boolean;
     lift?: number;
     primary?: boolean;
+    below?: boolean;
 };
 
 export type SceneUnit = {
@@ -508,9 +508,10 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         return g;
     }
 
-    function label(text: string, unitId: string, x: number, y: number, z = 0, opt: boolean | { small?: boolean; lift?: number; primary?: boolean } = false) {
+
+    function label(text: string, unitId: string, x: number, y: number, z = 0, opt: boolean | { small?: boolean; lift?: number; primary?: boolean; below?: boolean } = false) {
         const u = units.get(unitId);
-        const o: { small?: boolean; lift?: number; primary?: boolean } = typeof opt === 'boolean' ? { small: opt } : opt;
+        const o: { small?: boolean; lift?: number; primary?: boolean; below?: boolean } = typeof opt === 'boolean' ? { small: opt } : opt;
         labels.push({
             id: `${unitId}:${labels.length}`,
             text,
@@ -519,7 +520,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             anchor: new THREE.Vector3(x, y, z),
             small: o.small,
             lift: o.lift,
-            primary: o.primary
+            primary: o.primary,
+            below: o.below
         });
     }
 
@@ -602,7 +604,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     {
         const g = unit('id_fan', 'fan_pump');
         centrifugalFan(g, L.idFan.x, L.idFan.y, L.idFan.r, L.idFan.r * 0.9, true);
-        label('Fan & Pump', 'id_fan', L.idFan.x, L.idFan.y + L.idFan.r + 0.9, 0, { primary: true });
+        label('Fan & Pump', 'id_fan', L.idFan.x, L.idFan.y - L.idFan.r - 3, 0, { primary: true, below: true, lift: 14 });
     }
     {
         const g = unit('id_motor', 'fan_pump');

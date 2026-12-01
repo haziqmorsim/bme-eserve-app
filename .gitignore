@@ -42,6 +42,9 @@ services/forecast/__pycache__/
 services/imaging/.env
 services/imaging/.venv/
 services/imaging/__pycache__/
+services/ml/.env
+services/ml/.venv/
+services/ml/__pycache__/
 services/worker/.env
 services/worker/.venv
 services/worker/__pycache__/

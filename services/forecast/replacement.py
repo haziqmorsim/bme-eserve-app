@@ -4,179 +4,232 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 
+from db import part_class_key
+from forecast import build_project_resolver, part_lookup
+
+MODEL_VERSION = "replacement-2.0"
+
 MIN_INTERVAL_DAYS = 14
 MAX_INTERVAL_DAYS = 1825
-
 MIN_SAMPLES_TO_PREDICT = 2
+
+ORDER_STATUSES = {"closed", "approved"}
+REPLACEMENT_ACTIONS = {"replaced", "installed"}
 
 @dataclass
 class ReplacementRow:
-    user_id: str
-    customer_name: str | None
-    company: str | None
-    region_id: str | None
-    region_name: str | None
-    boiler_code: str
+    project_id: str
+    project_no: str | None
+    project_name: str | None
+    boiler_code: str | None
     boiler_id: str | None
     part_id: str
     part_number: str | None
     part_name: str | None
-    last_ordered_on: str
+    class_key: str
+    source: str
+    last_replaced_on: str
     interval_days: int
+    interval_p25: int
+    interval_p75: int
     next_due_on: str
+    due_window_start: str
+    due_window_end: str
     interval_samples: int
-    asset_orders: int
+    asset_events: int
     confidence: str
+    generated_at: str
 
-def _parse_dt(value: str | None) -> date | None:
+def _parse_date(value) -> date | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).date()
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).date()
     except ValueError:
-        return None
+        try:
+            return date.fromisoformat(str(value)[:10])
+        except ValueError:
+            return None
 
-def _median(values: list[float]) -> float:
+def quantile(values: list[float], q: float) -> float:
     ordered = sorted(values)
-    n = len(ordered)
-    mid = n // 2
-    if n % 2:
-        return ordered[mid]
-    return (ordered[mid - 1] + ordered[mid]) / 2
+    if not ordered:
+        raise ValueError("quantile of empty list")
+    pos = (len(ordered) - 1) * q
+    lo = int(pos)
+    hi = min(lo + 1, len(ordered) - 1)
+    return ordered[lo] + (ordered[hi] - ordered[lo]) * (pos - lo)
 
-def build_asset_events(quotes, items):
+def confidence(samples: int, asset_events: int, source: str) -> str:
+    if source == "service":
+        if samples >= 4 and asset_events >= 2:
+            return "high"
+        if samples >= 2:
+            return "medium"
+        return "low"
+    if samples >= 6 and asset_events >= 3:
+        return "high"
+    if samples >= 3 and asset_events >= 2:
+        return "medium"
+    return "low"
+
+def build_asset_events(quotes, items, service_records, resolve):
+    events: dict = defaultdict(set)
+
+    for r in service_records:
+        if (r.get("action") or "") not in REPLACEMENT_ACTIONS:
+            continue
+        on = _parse_date(r.get("serviced_on"))
+        if on and r.get("project_id") and r.get("part_id"):
+            events[(r["project_id"], r["part_id"])].add(on)
+
     q_meta = {}
     for q in quotes:
-        if (q.get("status") or "").lower() != "approved":
+        if (q.get("status") or "").lower() not in ORDER_STATUSES:
             continue
-        ordered_on = _parse_dt(q.get("created_at"))
-        if ordered_on:
-            q_meta[q["id"]] = (q.get("user_id"), ordered_on)
+        on = _parse_date(q.get("created_at"))
+        if on:
+            q_meta[q["id"]] = (q.get("user_id"), on)
 
-    events: dict = defaultdict(list)
-    labels: dict = {}
     for it in items:
         part_id = it.get("part_id")
-        boiler_code = (it.get("boiler_code") or "").strip()
-        if not part_id or not boiler_code:
-            continue
         meta = q_meta.get(it.get("quote_id"))
-        if not meta:
+        if not part_id or not meta:
             continue
-        user_id, ordered_on = meta
-        if not user_id:
+        user_id, on = meta
+        project_id = resolve(user_id, part_id)
+        if project_id:
+            events[(project_id, part_id)].add(on)
+
+    return {k: sorted(v) for k, v in events.items()}
+
+def pool_order_intervals(events, class_of) -> dict:
+    pooled: dict = defaultdict(list)
+    for (_project, part_id), dates in events.items():
+        cls = class_of.get(part_id)
+        if not cls:
             continue
-        key = (user_id, boiler_code, part_id)
-        events[key].append(ordered_on)
-        labels[key] = (it.get("part_number"), it.get("part_name"))
-
-    for key in events:
-        events[key] = sorted(set(events[key]))
-    return events, labels
-
-def pool_intervals_by_part(events) -> dict:
-    by_part: dict = defaultdict(list)
-    for (_user, _boiler, part_id), dates in events.items():
         for earlier, later in zip(dates, dates[1:]):
             gap = (later - earlier).days
             if MIN_INTERVAL_DAYS <= gap <= MAX_INTERVAL_DAYS:
-                by_part[part_id].append(gap)
-    return by_part
+                pooled[cls].append(gap)
+    return pooled
 
-def pool_service_intervals(rows) -> dict:
-    by_part: dict = defaultdict(list)
-    for r in rows:
-        part_id = r.get("part_id")
+def pool_service_intervals(service_intervals, class_of) -> dict:
+    pooled: dict = defaultdict(list)
+    for r in service_intervals:
+        cls = class_of.get(r.get("part_id"))
         days = r.get("interval_days")
-        if not part_id or days is None:
+        if not cls or days is None:
             continue
         try:
             gap = int(days)
         except (TypeError, ValueError):
             continue
         if MIN_INTERVAL_DAYS <= gap <= MAX_INTERVAL_DAYS:
-            by_part[part_id].append(gap)
-    return by_part
-
-
-def _confidence(samples: int, asset_orders: int, source: str = "quote") -> str:
-    # A measured interval is direct evidence, so it clears the bar with fewer
-    # samples than an inferred purchase gap.
-    if source == "service":
-        if samples >= 4 and asset_orders >= 2:
-            return "high"
-        if samples >= 2:
-            return "medium"
-        return "low"
-    if samples >= 6 and asset_orders >= 3:
-        return "high"
-    if samples >=3 and asset_orders >=2:
-        return "medium"
-    return "low"
+            pooled[cls].append(gap)
+    return pooled
 
 def compute_replacements(
     quotes,
     items,
-    profiles,
-    regions,
+    projects,
+    customer_projects,
+    boiler_projects,
+    parts,
+    components,
     boilers,
-    service_intervals=None,
+    service_records,
+    service_intervals,
     as_of: date | None = None,
 ):
     as_of = as_of or datetime.now(timezone.utc).date()
+    generated_at = datetime.now(timezone.utc).isoformat()
 
-    events, labels = build_asset_events(quotes, items)
-    quote_pooled = pool_intervals_by_part(events)
-    service_pooled = pool_service_intervals(service_intervals or [])
+    part_boiler, part_meta = part_lookup(parts, components, boilers)
+    class_of = {
+        pid: part_class_key(meta.get("part_number"), meta.get("name"))
+        for pid, meta in part_meta.items()
+    }
+    resolve = build_project_resolver(customer_projects, projects, boiler_projects, part_boiler)
+    project_by_id = {p["id"]: p for p in projects}
 
-    profile_by_id = {p["id"]: p for p in profiles}
-    region_name = {r["id"]: r.get("name") for r in regions}
-    boiler_by_code: dict = {}
-    for b in boilers:
-        code = (b.get("code") or "").strip()
-        if code and code not in boiler_by_code:
-            boiler_by_code[code] = b
+    events = build_asset_events(quotes, items, service_records, resolve)
+    order_pool = pool_order_intervals(events, class_of)
+    service_pool = pool_service_intervals(service_intervals, class_of)
 
-    out: list[ReplacementRow] = []
-    for key, dates in events.items():
-        user_id, boiler_code, part_id = key
-        samples = service_pooled.get(part_id, [])
-        source = "service"
-        if len(samples) < MIN_SAMPLES_TO_PREDICT:
-            samples = quote_pooled.get(part_id, [])
-            source = "quote"
-        if len(samples) < MIN_SAMPLES_TO_PREDICT:
+    rows: list[ReplacementRow] = []
+    skipped_no_history = 0
+    source_counts: dict = defaultdict(int)
+
+    for (project_id, part_id), dates in events.items():
+        cls = class_of.get(part_id)
+        if not cls:
             continue
 
-        interval_days = int(round(_median(samples)))
-        last_ordered = dates[-1]
-        next_due = last_ordered + timedelta(days=interval_days)
+        samples = service_pool.get(cls, [])
+        source = "service"
+        if len(samples) < MIN_SAMPLES_TO_PREDICT:
+            samples = order_pool.get(cls, [])
+            source = "quote"
+        if len(samples) < MIN_SAMPLES_TO_PREDICT:
+            skipped_no_history += 1
+            continue
 
-        profile = profile_by_id.get(user_id, {})
-        region_id = profile.get("region_id")
-        boiler = boiler_by_code.get(boiler_code, {})
-        part_number, part_name = labels.get(key, (None, None))
+        median = int(round(quantile(samples, 0.5)))
+        p25 = int(round(quantile(samples, 0.25)))
+        p75 = int(round(quantile(samples, 0.75)))
+        last = dates[-1]
 
-        out.append(
+        meta = part_meta.get(part_id, {})
+        project = project_by_id.get(project_id, {})
+        source_counts[source] += 1
+
+        rows.append(
             ReplacementRow(
-                user_id=user_id,
-                customer_name=profile.get("full_name"),
-                company=profile.get("company"),
-                region_id=region_id,
-                region_name=region_name.get(region_id) if region_id else None,
-                boiler_code=boiler_code,
-                boiler_id=boiler.get("id"),
+                project_id=project_id,
+                project_no=project.get("project_no"),
+                project_name=project.get("name"),
+                boiler_code=meta.get("boiler_code"),
+                boiler_id=meta.get("boiler_id"),
                 part_id=part_id,
-                part_number=part_number,
-                part_name=part_name,
-                last_ordered_on=last_ordered.isoformat(),
-                interval_days=interval_days,
-                next_due_on=next_due.isoformat(),
+                part_number=meta.get("part_number"),
+                part_name=meta.get("name"),
+                class_key=cls,
+                source=source,
+                last_replaced_on=last.isoformat(),
+                interval_days=median,
+                interval_p25=p25,
+                interval_p75=p75,
+                next_due_on=(last + timedelta(days=median)).isoformat(),
+                due_window_start=(last + timedelta(days=p25)).isoformat(),
+                due_window_end=(last + timedelta(days=p75)).isoformat(),
                 interval_samples=len(samples),
-                asset_orders=len(dates),
-                confidence=_confidence(len(samples), len(dates), source),
+                asset_events=len(dates),
+                confidence=confidence(len(samples), len(dates), source),
+                generated_at=generated_at,
             )
         )
 
-    out.sort(key=lambda r: r.next_due_on)
-    return out
+    rows.sort(key=lambda r: r.next_due_on)
+
+    overdue = sum(1 for r in rows if date.fromisoformat(r.next_due_on) < as_of)
+    conf_counts: dict = defaultdict(int)
+    for r in rows:
+        conf_counts[r.confidence] += 1
+
+    summary = {
+        "assets_seen": len(events),
+        "predictions": len(rows),
+        "skipped_no_history": skipped_no_history,
+        "classes_with_service_intervals": sum(
+            1 for v in service_pool.values() if len(v) >= MIN_SAMPLES_TO_PREDICT
+        ),
+        "classes_with_order_intervals": sum(
+            1 for v in order_pool.values() if len(v) >= MIN_SAMPLES_TO_PREDICT
+        ),
+        "sources": dict(source_counts),
+        "confidence": dict(conf_counts),
+        "overdue": overdue,
+    }
+    return rows, summary

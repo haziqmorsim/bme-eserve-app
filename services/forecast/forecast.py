@@ -1,15 +1,35 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
-from statistics import pstdev
+from statistics import mean, pstdev
+
+MODEL_VERSION = "forecast-2.0"
+
+MIN_TRAIN = 3           # months of history before the first backtest point
+MIN_BACKTEST = 3        # backtest points needed before trusting the selection
+HISTORY_POINTS = 12     # months kept for the trend chart
+STALE_MONTHS = 24       # drop series with no demand for this long
+SES_ALPHA = 0.3
+CROSTON_ALPHA = 0.1
+
+ADI_CUTOFF = 1.32
+CV2_CUTOFF = 0.49
+
+METHOD_ORDER = ("naive", "wma3", "ses", "sba", "croston")
 
 def _month_start(d: date) -> date:
     return date(d.year, d.month, 1)
 
 def _next_month(d: date) -> date:
     return date(d.year + (d.month == 12), 1 if d.month == 12 else d.month + 1, 1)
+
+def _prev_month(d: date) -> date:
+    return date(d.year - (d.month == 1), 12 if d.month == 1 else d.month - 1, 1)
+
+def _months_between(a: date, b: date) -> int:
+    return (b.year - a.year) * 12 + (b.month - a.month)
 
 @dataclass
 class ForecastRow:
@@ -27,6 +47,97 @@ class ForecastRow:
     method: str
     history_months: int
     history: list
+    demand_pattern: str
+    adi: float | None
+    cv2: float | None
+    backtest_mae: float | None
+    naive_mae: float | None
+    backtest_points: int
+    candidate_scores: dict = field(default_factory=dict)
+    generated_at: str = ""
+
+def f_naive(y: list[float]) -> float:
+    return y[-1]
+
+def f_wma3(y: list[float]) -> float:
+    tail = y[-3:]
+    weights = [1, 2, 3][-len(tail):]
+    return sum(v * w for v, w in zip(tail, weights)) / sum(weights)
+
+def f_ses(y: list[float], alpha: float = SES_ALPHA) -> float:
+    level = y[0]
+    for v in y[1:]:
+        level = alpha * v + (1 - alpha) * level
+    return level
+
+def _croston_core(y: list[float], alpha: float) -> float:
+    size = None
+    interval = None
+    gap = 1
+    for v in y:
+        if v > 0:
+            if size is None:
+                size, interval = v, float(gap)
+            else:
+                size = alpha * v + (1 - alpha) * size
+                interval = alpha * gap + (1 - alpha) * interval
+            gap = 1
+        else:
+            gap += 1
+    if size is None or not interval:
+        return 0.0
+    return size / interval
+
+def f_croston(y: list[float], alpha: float = CROSTON_ALPHA) -> float:
+    return _croston_core(y, alpha)
+
+def f_sba(y: list[float], alpha: float = CROSTON_ALPHA) -> float:
+    return _croston_core(y, alpha) * (1 - alpha / 2)
+
+METHODS = {
+    "naive": f_naive,
+    "wma3": f_wma3,
+    "ses": f_ses,
+    "croston": f_croston,
+    "sba": f_sba,
+}
+
+def classify_demand(y: list[float]) -> tuple[str, float | None, float | None]:
+    nonzero = [v for v in y if v > 0]
+    if len(nonzero) < 2:
+        return "new", None, None
+    adi = len(y) / len(nonzero)
+    m = mean(nonzero)
+    cv2 = (pstdev(nonzero) / m) ** 2 if m else 0.0
+    if adi < ADI_CUTOFF:
+        pattern = "smooth" if cv2 < CV2_CUTOFF else "erratic"
+    else:
+        pattern = "intermittent" if cv2 < CV2_CUTOFF else "lumpy"
+    return pattern, round(adi, 2), round(cv2, 3)
+
+def backtest(y: list[float], method: str) -> list[float]:
+    fn = METHODS[method]
+    return [y[t] - fn(y[:t]) for t in range(MIN_TRAIN, len(y))]
+
+def _default_method(pattern: str, n: int) -> str:
+    if pattern in ("intermittent", "lumpy"):
+        return "sba"
+    if n >= 3:
+        return "wma3"
+    return "naive"
+
+def choose_method(y: list[float], pattern: str) -> tuple[str, dict, list[float], list[float]]:
+    errors = {m: backtest(y, m) for m in METHOD_ORDER}
+    points = len(errors["naive"])
+    scores = {
+        m: round(sum(abs(e) for e in errs) / len(errs), 3) for m, errs in errors.items() if errs
+    }
+
+    if points < MIN_BACKTEST:
+        method = _default_method(pattern, len(y))
+    else:
+        method = min(METHOD_ORDER, key=lambda m: (scores[m], METHOD_ORDER.index(m)))
+    return method, scores, errors.get(method, []), errors.get("naive", [])
 
 def build_project_resolver(customer_projects, projects, boiler_projects, part_boiler):
     order = {p["id"]: (p.get("sort_order") or 0, p.get("project_no") or "") for p in projects}
@@ -63,14 +174,38 @@ def build_project_resolver(customer_projects, projects, boiler_projects, part_bo
 
     return resolve
 
+def part_lookup(parts, components, boilers):
+    boiler_by_id = {b["id"]: b for b in boilers}
+    component_boiler = {c["id"]: c.get("boiler_id") for c in components}
+
+    part_boiler: dict = {}
+    part_meta: dict = {}
+    for p in parts:
+        boiler_id = component_boiler.get(p.get("component_id"))
+        part_boiler[p["id"]] = boiler_id
+        part_meta[p["id"]] = {
+            "part_number": p.get("part_number"),
+            "name": p.get("name"),
+            "boiler_id": boiler_id,
+            "boiler_code": (boiler_by_id.get(boiler_id) or {}).get("code"),
+        }
+    return part_boiler, part_meta
+
+def _parse_month(value) -> date | None:
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return _month_start(dt.date())
+
 def build_monthly_series(quotes, items, resolve, part_meta):
     q_meta = {}
     for q in quotes:
-        created = q.get("created_at")
-        if not created:
-            continue
-        dt = datetime.fromisoformat(str(created).replace("Z", "+00:00"))
-        q_meta[q["id"]] = (q.get("user_id"), _month_start(dt.date()))
+        month = _parse_month(q.get("created_at"))
+        if month:
+            q_meta[q["id"]] = (q.get("user_id"), month)
 
     series: dict = defaultdict(lambda: defaultdict(float))
     labels: dict = {}
@@ -103,25 +238,16 @@ def build_monthly_series(quotes, items, resolve, part_meta):
 
     return series, labels
 
-def _contiguous_history(by_month: dict, max_points: int = 12) -> list[dict]:
-    if not by_month:
+def dense_series(by_month: dict, last_month: date) -> list[tuple[date, float]]:
+    months = sorted(m for m in by_month if m <= last_month)
+    if not months:
         return []
-    months = sorted(by_month)
-    cursor, last = months[0], months[-1]
-    out: list[dict] = []
-    while cursor <= last:
-        out.append({"month": cursor.isoformat(), "qty": round(by_month.get(cursor, 0.0), 2)})
+    out: list[tuple[date, float]] = []
+    cursor = months[0]
+    while cursor <= last_month:
+        out.append((cursor, round(by_month.get(cursor, 0.0), 2)))
         cursor = _next_month(cursor)
-    return out[-max_points:]
-
-def _wma(values: list[float]) -> tuple[float, str]:
-    tail = values[-3:]
-    if len(tail) >= 3:
-        w = [1, 2, 3]
-        return sum(v * wi for v, wi in zip(tail, w)) / sum(w), "wma3"
-    if len(tail) == 2:
-        return (tail[0] * 1 + tail[1] * 2) / 3, "wma2"
-    return tail[0], "last1"
+    return out
 
 def compute_forecasts(
     quotes,
@@ -134,40 +260,60 @@ def compute_forecasts(
     boilers,
     as_of: date | None = None,
 ):
-    """One ForecastRow per (project, part) for the next calendar month."""
     as_of = as_of or datetime.now(timezone.utc).date()
-    target = _next_month(_month_start(as_of)).isoformat()
+    current_month = _month_start(as_of)
+    last_complete = _prev_month(current_month)
+    target = _next_month(current_month).isoformat()
+    generated_at = datetime.now(timezone.utc).isoformat()
 
-    boiler_by_id = {b["id"]: b for b in boilers}
-    component_boiler = {c["id"]: c.get("boiler_id") for c in components}
-
-    part_meta: dict = {}
-    part_boiler: dict = {}
-    for p in parts:
-        boiler_id = component_boiler.get(p.get("component_id"))
-        part_boiler[p["id"]] = boiler_id
-        part_meta[p["id"]] = {
-            "part_number": p.get("part_number"),
-            "name": p.get("name"),
-            "boiler_code": (boiler_by_id.get(boiler_id) or {}).get("code"),
-        }
-
+    part_boiler, part_meta = part_lookup(parts, components, boilers)
     project_by_id = {p["id"]: p for p in projects}
     resolve = build_project_resolver(customer_projects, projects, boiler_projects, part_boiler)
     series, labels = build_monthly_series(quotes, items, resolve, part_meta)
 
-    out: list[ForecastRow] = []
-    for key, by_month in series.items():
-        project_id, part_id = key
-        months = sorted(by_month)
-        values = [by_month[m] for m in months]
-        predicted, method = _wma(values)
-        spread = pstdev(values) if len(values) > 1 else 0.0
+    rows: list[ForecastRow] = []
+    abs_err_model = 0.0
+    abs_err_naive = 0.0
+    points_total = 0
+    beat_naive = 0
+    scored_series = 0
+    stale = 0
 
+    for key, by_month in series.items():
+        dense = dense_series(by_month, last_complete)
+        if not dense:
+            continue
+        y = [v for _, v in dense]
+
+        last_demand = max((m for m, v in dense if v > 0), default=None)
+        if last_demand is None or _months_between(last_demand, last_complete) >= STALE_MONTHS:
+            stale += 1
+            continue
+
+        pattern, adi, cv2 = classify_demand(y)
+        method, scores, errs, naive_errs = choose_method(y, pattern)
+        predicted = max(0.0, METHODS[method](y))
+
+        if len(errs) >= MIN_BACKTEST:
+            spread = pstdev(errs)
+        else:
+            spread = pstdev(y) if len(y) > 1 else 0.0
+
+        mae = scores.get(method)
+        naive_mae = scores.get("naive")
+        if errs:
+            scored_series += 1
+            abs_err_model += sum(abs(e) for e in errs)
+            abs_err_naive += sum(abs(e) for e in naive_errs)
+            points_total += len(errs)
+            if mae is not None and naive_mae is not None and mae <= naive_mae:
+                beat_naive += 1
+
+        project_id, part_id = key
         boiler_code, part_number, part_name = labels.get(key, (None, None, None))
         project = project_by_id.get(project_id, {})
 
-        out.append(
+        rows.append(
             ForecastRow(
                 project_id=project_id,
                 part_id=part_id,
@@ -181,8 +327,43 @@ def compute_forecasts(
                 lower_qty=round(max(0.0, predicted - spread), 2),
                 upper_qty=round(predicted + spread, 2),
                 method=method,
-                history_months=len(months),
-                history=_contiguous_history(by_month),
+                history_months=len(y),
+                history=[{"month": m.isoformat(), "qty": v} for m, v in dense[-HISTORY_POINTS:]],
+                demand_pattern=pattern,
+                adi=adi,
+                cv2=cv2,
+                backtest_mae=mae,
+                naive_mae=naive_mae,
+                backtest_points=len(errs),
+                candidate_scores=scores,
+                generated_at=generated_at,
             )
         )
-    return out
+
+    pattern_counts: dict = defaultdict(int)
+    method_counts: dict = defaultdict(int)
+    for r in rows:
+        pattern_counts[r.demand_pattern] += 1
+        method_counts[r.method] += 1
+
+    model_mae = abs_err_model / points_total if points_total else None
+    naive_mae = abs_err_naive / points_total if points_total else None
+    summary = {
+        "series": len(rows),
+        "stale_series_skipped": stale,
+        "scored_series": scored_series,
+        "backtest_points": points_total,
+        "mae": round(model_mae, 3) if model_mae is not None else None,
+        "naive_mae": round(naive_mae, 3) if naive_mae is not None else None,
+        "improvement_pct": (
+            round(100 * (1 - model_mae / naive_mae), 1)
+            if model_mae is not None and naive_mae
+            else None
+        ),
+        "beat_naive_share": round(beat_naive / scored_series, 3) if scored_series else None,
+        "patterns": dict(pattern_counts),
+        "methods": dict(method_counts),
+        "period_month": target,
+        "history_through": last_complete.isoformat(),
+    }
+    return rows, summary

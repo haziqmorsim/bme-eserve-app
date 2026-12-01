@@ -29,13 +29,19 @@
 				: filtered
 	);
 
+	const pickRow = $derived(data.rows.find((r: any) => r.id === picking) ?? null);
 	const pickMatches = $derived.by(() => {
 		const q = pickQuery.trim().toLowerCase();
-		if (!q) return data.parts.slice(0, 8);
-		return data.parts
+		const boiler = pickRow?.boiler_code ?? null;
+		const pool = boiler ? data.parts.filter((p: any) => p.boiler_code === boiler) : data.parts;
+		const list = pool.length ? pool : data.parts;
+		if (!q) return list.slice(0, 8);
+		return list
 			.filter((p: any) => `${p.part_number} ${p.name}`.toLowerCase().includes(q))
 			.slice(0, 8);
 	});
+
+	const pct = (p: number) => `${Math.round(p * 100)}%`;
 
 	const when = (ts: string | null) => (ts ? new Date(ts).toLocaleString() : '\u2014');
 
@@ -53,7 +59,7 @@
 				outcome,
 				actual_part_id: actualPartId,
 				outcome_source: 'staff',
-				outcme_at: new Date().toISOString(),
+				outcome_at: new Date().toISOString(),
 				reviewed_by: data.profile?.id ?? null
 			})
 			.eq('id', row.id);
@@ -74,9 +80,19 @@
 </script>
 
 <p class="intro">
-	Confirm or correct the part the assistant suggested. Staff verdict are treated as ground truth and
-	override the customer's own feedbacl.
+	Confirm or correct the part the assistant suggested. Staff verdicts are treated as ground truth,
+	override the customer's own feedback, and become training data for the part classifier.
 </p>
+
+{#if data.model}
+	<div class="card model-note">
+		<strong>Trained model is live</strong> ({data.model.version}, trained {data.model.trained_at
+			? new Date(data.model.trained_at).toLocaleDateString('en-MY')
+			: '\u2014'}). Its guess is shown on {data.model.guessed} unresolved suggestion(s):
+		it agrees with the assistant on {data.model.agrees} and differs on {data.model.differs}. Where they differ,
+		check carefully - one of them is wrong.
+	</div>
+{/if}
 
 <SearchFilter
 	bind:filters
@@ -126,6 +142,31 @@
 						{/if}
 					</div>
 
+					{#if r.modelGuess && r.outcome === 'pending'}
+						<div class="suggested guess" class:differs={r.modelGuess.agrees === false}>
+							<span class="lbl">Trained model</span>
+							{#if r.modelGuess.part_number && r.modelGuess.part_number !== '-'}
+								<strong>{r.modelGuess.part_number}</strong>
+								<span class="pname">{r.modelGuess.name}</span>
+							{:else}
+								<strong>{r.modelGuess.name}</strong>
+							{/if}
+							<span class="conf">{pct(r.modelGuess.probability)}</span>
+							{#if r.modelGuess.agrees === true}
+								<span class="agree yes">agrees</span>
+							{:else if r.modelGuess.agrees === false}
+								<span class="agree no">differs</span>
+							{/if}
+							{#if r.modelGuess.alternatives?.length}
+								<span class="alts">
+									also: {r.modelGuess.alternatives
+										.map((a: any) => `${a.part_number && a.part_number !== '-' ? a.part_number : a.name} (${pct(a.probability)})`)
+										.join(', ')}
+								</span>
+							{/if}
+						</div>
+					{/if}
+
 					{#if r.actual_part_number}
 						<div class="suggested actual">
 							<span class="lbl">Correct part</span>
@@ -163,6 +204,14 @@
 								onclick={() => save(r, 'accepted', r.suggested_part_id)}
 								>Suggestion was correct</button
 							>
+							{#if r.modelGuess?.agrees === false && r.modelGuess.part_id}
+								<button
+									class="act model"
+									disabled={busy.has(r.id)}
+									onclick={() => save(r, 'corrected', r.modelGuess.part_id)}
+									>Model is right</button
+								>
+							{/if}
 							<button class="act fix" disabled={busy.has(r.id)} onclick={() => (picking = r.id)}
 								>Correct it...</button
 							>
@@ -438,6 +487,63 @@
 	.pick span {
 		color: var(--bme-muted);
 		margin-left: 0.4rem;
+	}
+
+	.model-note {
+		border-left: 4px solid var(--bme-teal);
+		padding: 12px 16px;
+		margin-bottom: 16px;
+		font-size: 0.85rem;
+		line-height: 1.5;
+		color: var(--bme-ink);
+	}
+
+	.suggested.guess {
+		border: 1px dashed var(--bme-border);
+		background: var(--bme-surface);
+	}
+
+	.suggested.guess.differs {
+		border-color: var(--bme-amber);
+	}
+
+	.agree {
+		font-size: 0.68rem;
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		padding: 0.05rem 0.4rem;
+		border-radius: 4px;
+	}
+
+	.agree.yes {
+		background: #e8f2e0;
+		color: #3f6212;
+	}
+
+	:root[data-theme='dark'] .agree.yes {
+		background: #1e3212;
+		color: #9adf6c;
+	}
+
+	.agree.no {
+		background: #fef3c7;
+		color: #92400e;
+	}
+
+	:root[data-theme='dark'] .agree.no {
+		background: #3a2f0f;
+		color: #ffcc66;
+	}
+
+	.alts {
+		flex-basis: 100%;
+		color: var(--bme-muted);
+		font-size: 0.78rem;
+	}
+
+	.act.model:hover:not(:disabled) {
+		border-color: var(--bme-teal);
 	}
 
 	.nomatch {

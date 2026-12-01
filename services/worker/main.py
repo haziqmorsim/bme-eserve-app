@@ -20,7 +20,7 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL")
 SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
 
 POLL_SECONDS = float(os.environ.get("WORKER_POLL_SECONDS", "10"))
-WORKER_ID = os.environ.get("WORKER_ID") or f"{socket.gethostbyname()}:{os.getpid()}"
+WORKER_ID = os.environ.get("WORKER_ID") or f"{socket.gethostname()}:{os.getpid()}"
 
 _shutdown = False
 
@@ -53,7 +53,7 @@ def finish(sb: Client, job_id: str, result: dict) -> None:
     ).eq("id", job_id).execute()
 
 def fail(sb: Client, job: dict, exc: Exception) -> None:
-    attempts = int(job.get("attempts") or 3)
+    attempts = int(job.get("attempts") or 1)
     max_attempts = int(job.get("max_attempts") or 3)
     exhausted = attempts >= max_attempts
 
@@ -63,13 +63,13 @@ def fail(sb: Client, job: dict, exc: Exception) -> None:
             "status": "failed" if exhausted else "queued",
             "error": message,
             "finished_at": "now()" if exhausted else None,
-            "claimed_by": None
+            "claimed_by": None,
         }
     ).eq("id", job["id"]).execute()
 
     log(f"job {job['id']} ({job['job_type']}) fail on attempt {attempts}/{max_attempts}: {message}")
     if not exhausted:
-        log(f"  -> requeued for retry")
+        log("  -> requeued for retry")
 
 def run_once(sb: Client) -> bool:
     job = claim(sb)

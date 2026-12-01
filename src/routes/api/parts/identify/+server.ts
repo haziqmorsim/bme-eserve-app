@@ -30,10 +30,18 @@ async function getScheduleContext(userId: string | null, boilerCode: string | nu
     if (!userId) return '';
     try {
         const supabase = getSupabaseAdmin();
+
+        const { data: held } = await supabase
+            .from('customer_projects')
+            .select('project_id')
+            .eq('user_id', userId);
+        const projectIds = (held ?? []).map((r: any) => r.project_id).filter(Boolean);
+        if (!projectIds.length) return '';
+
         let q = supabase
             .from('part_replacement_schedule')
-            .select('part_number, part_name, next_due_on, confidence, boiler_code')
-            .eq('user_id', userId)
+            .select('part_number, part_name, next_due_on, confidence, boiler_code, project_no')
+            .in('project_id', projectIds)
             .order('next_due_on', { ascending: true })
             .limit(10);
         if (boilerCode) q = q.eq('boiler_code', boilerCode);
@@ -42,8 +50,8 @@ async function getScheduleContext(userId: string | null, boilerCode: string | nu
         if (!data?.length) return '';
 
         const lines = data.map(
-            (r: any) => 
-                `- ${r.part_number} (${r.part_name}) on ${r.boiler_code}: next due on ${r.next_due_on} [${r.confidence} confidence]`
+            (r: any) =>
+                `- ${r.part_number} (${r.part_name}) on ${r.boiler_code ?? r.project_no}: next due on ${r.next_due_on} [${r.confidence} confidence]`
         );
         return '\n\nReplacement schedule for this customer:\n' + lines.join('\n');
     } catch {
@@ -78,7 +86,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     }
 
     const message = (body.message ?? '').trim();
-    if (!message) return json({ error: 'No mesage' }, { status: 400 });
+    if (!message) return json({ error: 'No message' }, { status: 400 });
 
     const session = await locals.safeGetSession();
     const userId = session?.user?.id ?? null;

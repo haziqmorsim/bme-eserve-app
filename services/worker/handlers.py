@@ -9,7 +9,7 @@ VOYAGE_URL="https://api.voyageai.com/v1/embeddings"
 EMBED_MODEL="voyage-3"
 BATCH = 32
 PAUSE_SECONDS = 2.0
-MAX_RETIRES = 6
+MAX_RETRIES = 6
 
 def _voyage_key() -> str:
     key = os.environ.get("VOYAGE_API_KEY")
@@ -19,7 +19,7 @@ def _voyage_key() -> str:
 
 def _embed_batch(texts: list[str]) -> list[list[float]]:
     delay = 2.0
-    for attempt in range(1, MAX_RETIRES + 1):
+    for attempt in range(1, MAX_RETRIES + 1):
         resp = httpx.post(
             VOYAGE_URL,
             headers={"Authorization": f"Bearer {_voyage_key()}"},
@@ -34,7 +34,7 @@ def _embed_batch(texts: list[str]) -> list[list[float]]:
                     wait = max(wait, float(retry_after))
                 except ValueError:
                     pass
-            if attempt == MAX_RETIRES:
+            if attempt == MAX_RETRIES:
                 resp.raise_for_status()
             time.sleep(wait)
             delay = min(delay * 2, 60.0)
@@ -98,7 +98,7 @@ def bulk_tag_enquiries(sb, payload: dict) -> dict:
         raise ValueError("bulk_tag_enquiries requires enquiry_ids")
     if resolution == "part_identified" and not part_id:
         raise ValueError("part_identified requires part_id")
-    if resolution not in ("part_identified", "no_part_needed", "not_applicaple"):
+    if resolution not in ("part_identified", "no_part_needed", "not_applicable"):
         raise ValueError(f"Unknown resolution {resolution!r}")
 
     if part_id:
@@ -132,7 +132,48 @@ def bulk_tag_enquiries(sb, payload: dict) -> dict:
 
     return {"tagged": len(eligible_ids), "skipped": skipped}
 
+SERVICE_TIMEOUT_SECONDS = float(os.environ.get("SERVICE_TIMEOUT_SECONDS", "600"))
+
+def _service_url(name: str) -> str:
+    url = (os.environ.get(name) or "").rstrip("/")
+    if not url:
+        raise RuntimeError(f"{name} is not set in services/worker/.env")
+    return url
+
+def _call_service(base_env: str, path: str, payload: dict) -> dict:
+    headers = {"Content-Type": "application/json"}
+    key = os.environ.get("ESERVE_KEY")
+    if key:
+        headers["x-eserve-key"] = key
+
+    resp = httpx.post(
+        f"{_service_url(base_env)}{path}",
+        headers=headers,
+        json={"triggered_by": payload.get("triggered_by") or "staff"},
+        timeout=SERVICE_TIMEOUT_SECONDS,
+    )
+    if resp.status_code == 409:
+        return {"skipped": True, "reason": resp.json().get("detail", "already running")}
+    resp.raise_for_status()
+    body = resp.json()
+    result = {k: v for k, v in body.items() if k not in ("summary", "metrics")}
+    result["summary"] = body.get("summary") or body.get("metrics")
+    return result
+
+def run_forecasts(_sb, payload: dict) -> dict:
+    return _call_service("FORECAST_SERVICE_URL", "/forecasts/run", payload)
+
+
+def run_replacements(_sb, payload: dict) -> dict:
+    return _call_service("FORECAST_SERVICE_URL", "/replacements/run", payload)
+
+def train_part_classifier(_sb, payload: dict) -> dict:
+    return _call_service("ML_SERVICE_URL", "/train/part-classifier", payload)
+
 HANDLERS = {
     "embed_parts": embed_parts,
     "bulk_tag_enquiries": bulk_tag_enquiries,
+    "run_forecasts": run_forecasts,
+    "run_replacements": run_replacements,
+    "train_part_classifier": train_part_classifier,
 }

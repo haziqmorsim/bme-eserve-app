@@ -18,7 +18,7 @@ from sla_hours import (
     weekday_hours_between,
 )
 
-load_dotenv(Path(__file__).resolve().parent / "/env")
+load_dotenv(Path(__file__).resolve().parent / ".env")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
 SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")

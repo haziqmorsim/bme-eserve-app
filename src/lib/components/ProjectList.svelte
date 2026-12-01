@@ -52,8 +52,6 @@
 
     let query = $derived(search.trim().toLowerCase());
 
-    const UNASSIGNED = '__unassigned__';
-
     type BoilerGroup = { id: string; projectNo: string; projectName: string | null; boilers: Boiler[] };
 
     let projectIdsByBoiler = $derived.by(() => {
@@ -67,7 +65,6 @@
 
         for (const b of boilers as Boiler[]) {
             const pids = projectIdsByBoiler[b.id] ?? [];
-            let placed = false;
             for (const pid of pids) {
                 const proj = (projects as Project[]).find((p) => p.id === pid);
                 if (!proj) continue;
@@ -75,27 +72,14 @@
                     byId.set(pid, { id: pid, projectNo: proj.project_no, projectName: proj.name, boilers: [] });
                 }
                 byId.get(pid)!.boilers.push(b);
-                placed = true;
-            }
-            if (!placed) {
-                if (!byId.has(UNASSIGNED)) {
-                    byId.set(UNASSIGNED, { id: UNASSIGNED, projectNo: 'Unassigned', projectName: null, boilers: [] });
-                }
-                byId.get(UNASSIGNED)!.boilers.push(b);
             }
         }
 
-        const sortOrder = (id: string) => (projects as Project[]).find((p) => p.id === id)?.sort_order ?? 0;
-        const list = [...byId.values()].filter((g) => g.id !== UNASSIGNED);
+        const list = [...byId.values()];
         list.sort((a, b) => a.projectNo.localeCompare(b.projectNo));
-
-        const unassigned = byId.get(UNASSIGNED);
-        if (unassigned) list.push(unassigned);
-
         return list;
     });
 
-    // Search matches projects only (project number or project name).
     let groups = $derived.by(() => {
         if (!query) return allGroups;
         return allGroups.filter(
@@ -180,7 +164,7 @@
                                 aria-current={current ? 'page' : undefined}
                             >
                                 <span class="proj-title">
-                                    <strong class:unassigned={g.id === UNASSIGNED}>{g.projectNo}</strong>
+                                    <strong>{g.projectNo}</strong>
                                     {#if g.projectName}<span class="proj-sub">{g.projectName}</span>{/if}
                                 </span>
                             </a>
@@ -194,7 +178,7 @@
                             aria-expanded={isOpen(g.id)}
                         >
                             <span class="proj-title">
-                                <strong class:unassigned={g.id === UNASSIGNED}>{g.projectNo}</strong>
+                                <strong>{g.projectNo}</strong>
                                 {#if g.projectName}<span class="proj-sub">{g.projectName}</span>{/if}
                             </span>
                             <span class="proj-count">{g.boilers.length}</span>
@@ -358,10 +342,6 @@
     .proj-title strong {
         font-size: 15px;
         font-weight: bold;
-    }
-
-    .proj-title strong.unassigned {
-        color: var(--bme-muted);
     }
 
     .proj-sub {

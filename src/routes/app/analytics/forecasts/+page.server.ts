@@ -27,21 +27,34 @@ function trendDirection(history: HistoryPoint[]): 'up' | 'down' | 'flat' {
     return 'flat';
 }
 
+const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number(v));
+
 export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => {
     const { profile } = await parent();
     if (!profile || !STAFF.has(profile.role)) throw error(403, 'Forbidden');
 
-    const [forecastRes, replacementRes] = await Promise.all([
+    const [forecastRes, replacementRes, runRes, jobRes] = await Promise.all([
         supabase
             .from('part_demand_forecasts')
-            .select('id, project_id, project_no, project_name, boiler_code, part_number, part_name, period_month, predicted_qty, lower_qty, upper_qty, method, history_months, generated_at, history')
+            .select('id, project_id, project_no, project_name, boiler_code, part_number, part_name, period_month, predicted_qty, lower_qty, upper_qty, method, history_months, generated_at, history, demand_pattern, backtest_mae, naive_mae, backtest_points')
             .order('period_month', { ascending: false })
             .order('project_no', { ascending: true })
             .order('predicted_qty', { ascending: false }),
         supabase
             .from('part_replacement_schedule')
-            .select('user_id, customer_name, company, region_name, boiler_code, part_number, part_name, last_ordered_on, interval_days, next_due_on, interval_samples, asset_orders, confidence, generated_at')
-            .order('next_due_on', { ascending: true })
+            .select('id, project_id, project_no, project_name, boiler_code, part_number, part_name, last_replaced_on, interval_days, interval_p25, interval_p75, next_due_on, due_window_start, due_window_end, interval_samples, asset_events, confidence, source, generated_at')
+            .order('next_due_on', { ascending: true }),
+        supabase
+            .from('ml_model_runs')
+            .select('id, model_key, model_version, status, metrics, notes, error, triggered_by, started_at, finished_at')
+            .in('model_key', ['demand_forecast', 'replacement_schedule'])
+            .order('started_at', { ascending: false })
+            .limit(20),
+        supabase
+            .from('jobs')
+            .select('job_type, status')
+            .in('job_type', ['run_forecasts', 'run_replacements'])
+            .in('status', ['queued', 'running'])
     ]);
 
     const allForecasts = forecastRes.data ?? [];
@@ -53,7 +66,7 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
     const forecasts = currentRows.map((f) => {
         const history: HistoryPoint[] = Array.isArray(f.history)
             ? (f.history as HistoryPoint[]).map((h) => ({
-                month: String(h.month), 
+                month: String(h.month),
                 qty: Number(h.qty) || 0
             }))
             : [];
@@ -61,8 +74,19 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
         const last = history.length ? history[history.length - 1].qty : null;
         const predicted = Number(f.predicted_qty) || 0;
         const direction = trendDirection(history);
+        const mae = num(f.backtest_mae);
+        const naiveMae = num(f.naive_mae);
 
-        return { ...f, history, predicted_qty: predicted, direction, lastObserved: last };
+        return {
+            ...f,
+            history,
+            predicted_qty: predicted,
+            direction,
+            lastObserved: last,
+            backtest_mae: mae,
+            naive_mae: naiveMae,
+            beatsNaive: mae !== null && naiveMae !== null && (f.backtest_points ?? 0) > 0 ? mae <= naiveMae : null
+        };
     });
 
     const period = latestPeriod;
@@ -93,19 +117,28 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
     const replacementGeneratedAt = replacements[0]?.generated_at ?? null;
 
     const counts = {
-        overdue: replacements.filter((i) => i.bucket === 'overdue').length, 
-        due_soon: replacements.filter((i) => i.bucket === 'due_soon').length, 
-        upcoming: replacements.filter((i) => i.bucket === 'upcoming').length, 
+        overdue: replacements.filter((i) => i.bucket === 'overdue').length,
+        due_soon: replacements.filter((i) => i.bucket === 'due_soon').length,
+        upcoming: replacements.filter((i) => i.bucket === 'upcoming').length,
         later: replacements.filter((i) => i.bucket === 'later').length
     };
 
-    return { 
-        period, 
-        forecastGeneratedAt, 
-        byProject, 
-        replacements, 
-        counts, 
-        replacementGeneratedAt, 
+    const runs = runRes.data ?? [];
+    const latestRun = (key: string) => runs.find((r) => r.model_key === key) ?? null;
+    const running = new Set((jobRes.data ?? []).map((j) => j.job_type));
+
+    return {
+        period,
+        forecastGeneratedAt,
+        byProject,
+        replacements,
+        counts,
+        replacementGeneratedAt,
+        forecastRun: latestRun('demand_forecast'),
+        replacementRun: latestRun('replacement_schedule'),
+        forecastRunning: running.has('run_forecasts'),
+        replacementRunning: running.has('run_replacements'),
+        canRun: profile.role !== 'developer',
         title: "Forecasts"
     };
 };

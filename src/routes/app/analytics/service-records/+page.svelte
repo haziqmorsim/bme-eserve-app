@@ -34,6 +34,26 @@
 
 	const canSave = $derived(!!projectId && !!boilerId && !!partId && !!servicedOn && !saving);
 
+	const projectBoilerIds = $derived<string[]>(projectId ? (data.projectBoilers[projectId] ?? []) : []);
+	const boilerOptions = $derived(
+		projectBoilerIds.length
+			? data.boilers.filter((b: any) => projectBoilerIds.includes(b.id))
+			: data.boilers
+	);
+	const partOptions = $derived(boilerId ? data.parts.filter((p: any) => p.boiler_id === boilerId) : []);
+
+	function onProjectChange() {
+		boilerId = projectBoilerIds.length === 1 ? projectBoilerIds[0] : '';
+		partId = '';
+	}
+
+	function onBoilerChange() {
+		if (!partOptions.some((p: any) => p.id === partId)) partId = '';
+	}
+
+	const lifeMonths = (d: number | null) => (d == null ? '\u2014' : (d / 30.44).toFixed(1));
+	const reasonLabel = (r: string | null) => (r ? r.replace(/_/g, ' ') : '\u2014');
+
 	const when = (d: string) =>
 		new Date(`${d}T00:00:00`).toLocaleDateString('en-MY', {
 			year: 'numeric',
@@ -91,8 +111,9 @@
 </script>
 
 <p class="intro">
-	Keep track of parts that were actually replaced, repaired, or inspected on a customer's boiler.
-	Adding a record here helps the system predict when a part will need replacing next.
+	Log every part that was actually replaced, repaired, or inspected on a customer's boiler. Each
+	replacement teaches the system how long that part really lasts, which makes the replacement
+	predictions on the Demand Forecasts page more accurate.
 </p>
 
 <SearchFilter
@@ -146,12 +167,61 @@
 	</div>
 {/if}
 
+<h2 class="sec">Measured part life</h2>
+<p class="intro">
+	How long each part lasts between replacements, worked out from the records above. Premature failures
+	are left out of the life figures.
+</p>
+{#if data.life.length === 0}
+	<div class="card empty">No replacements recorded yet.</div>
+{:else}
+	<div class="card table-wrap">
+		<table>
+			<thead>
+				<tr>
+					<th>Part</th>
+					<th class="num">Records</th>
+					<th class="num">Intervals</th>
+					<th class="num">Typical life</th>
+					<th class="num range-col">Usual range</th>
+					<th>Main reason</th>
+					<th class="num">Premature</th>
+				</tr>
+			</thead>
+			<tbody>
+				{#each data.life as l (l.class_key)}
+					<tr>
+						<td>
+							<span class="pn">{l.part_number && l.part_number !== '-' ? l.part_number : '\u2014'}</span>
+							<span class="nm">{l.name}</span>
+						</td>
+						<td class="num">{l.records}</td>
+						<td class="num" class:thin={l.intervals < 2}>{l.intervals}</td>
+						<td class="num strong">
+							{l.median_days == null ? '\u2014' : `${lifeMonths(l.median_days)} mo`}
+						</td>
+						<td class="num muted range-col">
+							{l.p25_days == null ? '\u2014' : `${lifeMonths(l.p25_days)}-${lifeMonths(l.p75_days)} mo`}
+						</td>
+						<td class="muted">{reasonLabel(l.top_failure_reason)}</td>
+						<td class="num" class:prem-n={l.premature_records > 0}>{l.premature_records}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+		<p class="hint">
+			A part needs at least two replacements on the same boiler before it has an interval. Two or more
+			intervals are needed before it is used for predictions.
+		</p>
+	</div>
+{/if}
+
 {#if adding && !isDeveloper}
 	<Modal title="Add service record" onclose={closeModal}>
 		<div class="adm-form">
 			<label>
 				<span>Project</span>
-				<select bind:value={projectId}>
+				<select bind:value={projectId} onchange={onProjectChange}>
 					<option value="">Select a project...</option>
 					{#each data.projects as p (p.id)}
 						<option value={p.id}>{p.label} - {p.sub}</option>
@@ -161,9 +231,9 @@
 
 			<label>
 				<span>Boiler</span>
-				<select bind:value={boilerId}>
+				<select bind:value={boilerId} onchange={onBoilerChange} disabled={projectBoilerIds.length === 1}>
 					<option value="">Select a boiler...</option>
-					{#each data.boilers as b (b.id)}
+					{#each boilerOptions as b (b.id)}
 						<option value={b.id}>{b.label} - {b.sub}</option>
 					{/each}
 				</select>
@@ -171,9 +241,9 @@
 
 			<label class="full">
 				<span>Part</span>
-				<select bind:value={partId}>
-					<option value="">Select a part...</option>
-					{#each data.parts as p (p.id)}
+				<select bind:value={partId} disabled={!boilerId}>
+					<option value="">{boilerId ? 'Select a part...' : 'Choose the project and boiler first'}</option>
+					{#each partOptions as p (p.id)}
 						<option value={p.id}>{p.label} - {p.sub}</option>
 					{/each}
 				</select>
@@ -300,7 +370,7 @@
 	}
 
 	th {
-		color: #374151;
+		color: var(--bme-muted);
 		font-weight: 600;
 	}
 	.num {
@@ -345,8 +415,28 @@
 		color: #92400e;
 	}
 
+	:root[data-theme='dark'] .act {
+		background: var(--bme-surface-2);
+		color: var(--bme-muted);
+	}
+
+	:root[data-theme='dark'] .act.replaced,
+	:root[data-theme='dark'] .act.installed {
+		background: #1e3212;
+		color: #9adf6c;
+	}
+
+	:root[data-theme='dark'] .act.repaired {
+		background: #3a2f0f;
+		color: #ffcc66;
+	}
+
 	tr.premature {
 		background: #fef6f6;
+	}
+
+	:root[data-theme='dark'] tr.premature {
+		background: #2a1614;
 	}
 
 	.prem {
@@ -356,10 +446,56 @@
 		font-weight: 600;
 	}
 
+	:root[data-theme='dark'] .prem {
+		color: #ff9d8f;
+	}
+
 	.empty {
 		text-align: center;
 		color: var(--bme-muted, #6b7280);
 		padding: 1.75rem;
+	}
+
+	.sec {
+		font-size: 1rem;
+		color: var(--bme-dark-blue);
+		margin: 1.75rem 0 0.35rem;
+	}
+
+	.strong {
+		font-weight: 700;
+		color: var(--bme-ink);
+	}
+
+	.thin {
+		color: #b45309;
+		font-weight: 600;
+	}
+
+	:root[data-theme='dark'] .thin {
+		color: #ffcc66;
+	}
+
+	.prem-n {
+		color: #9b1c1c;
+		font-weight: 600;
+	}
+
+	:root[data-theme='dark'] .prem-n {
+		color: #ff9d8f;
+	}
+
+	.hint {
+		color: var(--bme-muted);
+		font-size: 0.78rem;
+		line-height: 1.5;
+		margin: 10px 0.6rem 0.4rem;
+	}
+
+	@media (max-width: 640px) {
+		.range-col {
+			display: none;
+		}
 	}
 
 	@media (max-width: 560px) {
