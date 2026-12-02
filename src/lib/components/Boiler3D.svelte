@@ -55,7 +55,7 @@
     let clipMode = $state<ClipMode>('front');
     let clipPct = $state(0);
     let flowOn = $state<Record<FlowKind, boolean>>(
-        Object.fromEntries(FLOW_LEGEND.map((f) => [f.kind, true])) as Record<FlowKind, boolean>
+        Object.fromEntries(FLOW_LEGEND.map((f) => [f.kind, false])) as Record<FlowKind, boolean>
     );
     let menu = $state<'flows' | 'dissect' | null>(null);
     const flowsShown = $derived(FLOW_LEGEND.filter((f) => flowOn[f.kind]).length);

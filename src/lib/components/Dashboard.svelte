@@ -921,7 +921,7 @@
 						<!-- <span class="mt-hrs">{row.est_hours ? `${Math.round(row.est_hours)}h` : '—'}</span> -->
 						<!-- <span class="mt-cost">{money(row.est_cost)}</span> -->
 						 <button class="mt-add" onclick={() => addMaintenancePart(row)} disabled={adding === row.id || !row.parts} title={row.parts ? 'Add this part to cart' : 'Not linked to a catalogue part'}>
-							{adding === row.id? 'Added' : 'Add'}
+							{adding === row.id? 'Added to Cart' : 'Add to Cart'}
 						 </button>
 					</div>
 				{/each}
@@ -1277,7 +1277,7 @@
  
 	.mt-row {
 		display: grid;
-		grid-template-columns: 96px minmax(120px, 1.4fr) minmax(110px, 1.2fr) auto 78px;
+		grid-template-columns: 96px minmax(120px, 1.4fr) minmax(110px, 1.2fr) auto auto;
 		align-items: center;
 		gap: 12px;
 		padding: 12px 16px;

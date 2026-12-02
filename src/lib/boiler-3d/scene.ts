@@ -1608,7 +1608,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     }
 
     // ---------------------------------------------- flows on/off + theme
-    const flowOn: Record<FlowKind, boolean> = { fuel: true, flame: true, flue: true, air: true, water: true, steam: true, ash: true, dust: true };
+    // every flow starts off; the toolbar's Flows menu turns them on
+    const flowOn: Record<FlowKind, boolean> = { fuel: false, flame: false, flue: false, air: false, water: false, steam: false, ash: false, dust: false };
     function setFlowVisible(kind: FlowKind, on: boolean) {
         flowOn[kind] = on;
         if (kind === 'flame') {
@@ -1649,8 +1650,11 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     const cEmber = new THREE.Color();
     const tailCol = new THREE.Color();
 
-    tickers.push((t) => {
-        for (const imp of fanImpellers) imp.rotation.z = -t * 9;
+    // the ID fan only turns while the flue gas flow is on (it is what moves the gas)
+    let fanAngle = 0;
+    tickers.push((t, dt) => {
+        if (flowOn.flue) fanAngle -= dt * 9;
+        for (const imp of fanImpellers) imp.rotation.z = fanAngle;
         for (const a of grateAnim) {
             const s = Math.sin(t * a.freq * Math.PI * 2 + a.phase);
             a.obj.position.copy(a.base).addScaledVector(a.dir, s * a.amp);
