@@ -39,7 +39,9 @@
     <div class="row">
         <div>
             <a href="/app" class="brand">
-                <img src="/images/bme-logo.png" alt="BME e-Serve" />
+                <span class="logo-tile">
+                    <img src="/images/bme-logo.jpg" alt="BME e-Serve" />
+                </span>
             </a>
         </div>
         <div class="pages">
@@ -101,7 +103,7 @@
 
 <aside class="sidebar" class:open>
     <a href="/app" class="side-logo" onclick={close}>
-        <img src="/images/bme-logo.png" alt="BME e-Serve" />
+        <img src="/images/bme-logo.jpg" alt="BME e-Serve" />
     </a>
 
     <button class="menu-btn" onclick={() => (open = !open)} aria-label="Toggle menu" aria-expanded={open}>
@@ -179,6 +181,19 @@
         border-bottom: 1px solid var(--bme-border);
         top: 0;
         z-index: 50;
+    }
+
+    .logo-tile {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 104px;
+        height: 92px;
+        overflow: hidden;
+        border-radius: 11px;
+        background: #ffffff;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(7, 59, 112, 0.08);
+        transition: transform 0.25s var(--ease);
     }
 
     .brand img {

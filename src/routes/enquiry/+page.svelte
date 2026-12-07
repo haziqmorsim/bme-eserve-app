@@ -59,7 +59,7 @@
     <main class="pane">
         <div class="card panel">
             <div class="head">
-                <h2>General enquiry</h2>
+                <h2>General Enquiry</h2>
                 <ThemeToggle variant="segmented" fontSize={16} compact />
             </div>
             <p class="sub">Not a customer? Send us a message and our team will get back to you.</p>

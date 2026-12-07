@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
 
         let logoDrawn = false;
         try {
-            const logoUrl = appUrl('/images/bme-logo.png');
+            const logoUrl = appUrl('/images/bme-logo.jpg');
             if (logoUrl) {
                 const res = await fetch(logoUrl);
                 if (res.ok) {

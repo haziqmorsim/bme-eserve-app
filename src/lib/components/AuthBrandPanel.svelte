@@ -20,7 +20,7 @@
 
     <div class="content">
         <div class="logo-tile">
-            <img src="/images/bme-logo.png" alt="BoilerMech Energy" />
+            <img src="/images/bme-logo.jpg" alt="BoilerMech Energy" />
         </div>
 
         <h1>{title}</h1>

@@ -63,7 +63,7 @@
 
     <main class="pane">
         <div class="card panel">
-            <h2>Change password</h2>
+            <h2>Change Password</h2>
 
             {#if done}
                 <div class="sent">
@@ -107,7 +107,7 @@
                 {#if err}<p class="err" role="alert">{err}</p>{/if}
 
                 <button type="button" class="btn-primary submit" onclick={submit} disabled={busy}>
-                    {busy ? 'Changing...' : 'Change password'}
+                    {busy ? 'Changing...' : 'Change Password'}
                 </button>
 
                 <form action="/logout" method="POST" class="back-form">

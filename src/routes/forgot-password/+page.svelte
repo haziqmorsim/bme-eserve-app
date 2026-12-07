@@ -57,7 +57,7 @@
     <main class="pane">
         <div class="card panel">
            <div class="head">
-                <h2>Forgot password</h2>
+                <h2>Forgot Password</h2>
                 <ThemeToggle variant="segmented" fontSize={16} compact />
            </div>
 

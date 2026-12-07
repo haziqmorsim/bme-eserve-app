@@ -31,7 +31,7 @@
     <main class="pane">
         <div class="card panel">
             <div class="head">
-                <h2>Sign in</h2>
+                <h2>Sign In</h2>
                 <ThemeToggle variant="segmented" fontSize={16} compact />
             </div>
             <p class="sub">Use the e-mail and password registered to your account.</p>
@@ -86,7 +86,7 @@
                 {/if}
 
                 <button type="submit" class="btn-primary submit" disabled={loading}>
-                    {loading ? 'Signing in...' : 'Sign in'}
+                    {loading ? 'Signing in...' : 'Sign In'}
                 </button>
             </form>
 

@@ -604,7 +604,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     {
         const g = unit('id_fan', 'fan_pump');
         centrifugalFan(g, L.idFan.x, L.idFan.y, L.idFan.r, L.idFan.r * 0.9, true);
-        label('Fan & Pump', 'id_fan', L.idFan.x, L.idFan.y - L.idFan.r - 3, 0, { primary: true, below: true, lift: 14 });
+        label('Fan & Pump', 'id_fan', L.idFan.x, L.idFan.y - L.idFan.r + 2.5, 0, { primary: true, below: true, lift: 14 });
     }
     {
         const g = unit('id_motor', 'fan_pump');

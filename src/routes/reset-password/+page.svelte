@@ -103,7 +103,7 @@
 
     <main class="pane">
         <div class="card panel">
-            <h2>Reset password</h2>
+            <h2>Reset Password</h2>
 
             {#if checking}
                 <p class="sub">Verifying your reset link...</p>
