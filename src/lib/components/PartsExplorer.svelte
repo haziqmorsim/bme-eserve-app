@@ -472,19 +472,11 @@
 							</div>
 							<button type="button" class="btn-primary add" onclick={() => handleAdd(part)}>Add to Cart</button>
 						</div>
-
-						<!-- <h4>Description</h4>
-						<p class="text" class:blank={isPlaceholder(part.description)}>
-							{isPlaceholder(part.description) ? 'No description yet.' : part.description}
-						</p> -->
-
-						<h4>Specifications</h4>
 						{#if specs.length}
+							<h4>Specifications</h4>
 							<ul class="specs">
 								{#each specs as line, i (i)}<li>{line}</li>{/each}
 							</ul>
-						{:else}
-							<p class="text blank">No specifications yet.</p>
 						{/if}
 					</div>
 				{/if}
@@ -979,19 +971,6 @@
 		letter-spacing: 0.07em;
 		text-transform: uppercase;
 		color: var(--bme-muted);
-	}
-
-	.text {
-		margin: 0;
-		font-size: 13.5px;
-		line-height: 1.5;
-		color: var(--bme-ink);
-		white-space: pre-line;
-	}
-
-	.text.blank {
-		color: var(--bme-muted);
-		font-style: italic;
 	}
 
 	.specs {
