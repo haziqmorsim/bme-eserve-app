@@ -7,10 +7,11 @@
 	import { addItem } from '$lib/stores/quote';
 	import { addToast } from '$lib/stores/toast';
 	import { hasImage, isPlaceholder, textLines } from '$lib/parts';
+	import { has3DView } from '$lib/part-3d/no-3d';
 	import { tick } from 'svelte';
 	import { page } from '$app/stores';
 	import { fade } from 'svelte/transition';
-	import { Search, X, ChevronRight, ArrowLeft, Minus, Plus, Image as ImageIcon } from '@lucide/svelte';
+	import { Search, X, ChevronRight, ArrowLeft, Minus, Plus, Box, Image as ImageIcon } from '@lucide/svelte';
 
 	let {
 		boiler,
@@ -325,7 +326,7 @@
 					{/if}
 					{#if part}
 						<ChevronRight size={13} class="sep" />
-						<span class="cur">{isPlaceholder(part.part_number) ? part.name : part.part_number}</span>
+						<span class="cur">{part.name?.trim() || '-'}</span>
 					{/if}
 				</nav>
 				<div class="searchbox">
@@ -425,27 +426,28 @@
 				{:else if level === 4 && part}
 					{@const specs = textLines(part.specifications)}
 					{@const img = hasImage(part.image_url)}
+					{@const has3d = has3DView(part.name)}
 					<button type="button" class="back" onclick={goBack}>
 						<ArrowLeft size={14} />All {group?.name ?? ''} parts
 					</button>
 					<div class="detail">
-						<p class="eyebrow">Part</p>
 						<h3 class="pname">{part.name}</h3>
-						<span class="pn">
-							{isPlaceholder(part.part_number) ? 'No part number' : `Part no. ${part.part_number}`}
-						</span>
 
 						<div class="media">
 							{#if mediaView === '3d'}
-								{#key part.id}
-									<Part3DViewer
-										photo={img ? part.image_url : null}
-										name={part.name}
-										description={part.description}
-										component={compById.get(part.component_id)?.name ?? ''}
-										alt={part.name}
-									/>
-								{/key}
+								{#if has3d}
+									{#key part.id}
+										<Part3DViewer
+											photo={img ? part.image_url : null}
+											name={part.name}
+											description={part.description}
+											component={compById.get(part.component_id)?.name ?? ''}
+											alt={part.name}
+										/>
+									{/key}
+								{:else}
+									<div class="noimg"><Box size={34} /><span>No 3D view available yet.</span></div>
+								{/if}
 							{:else if img}
 								<img src={part.image_url} alt={part.name} />
 							{:else}
@@ -488,15 +490,7 @@
 {#snippet partRow(p: Part, showWhere: boolean)}
 	<li class="part" in:fade={{ duration: 120 }}>
 		<div class="ptx">
-			<span class="pn" class:blank={isPlaceholder(p.part_number)}>
-				{isPlaceholder(p.part_number) ? 'No part number' : p.part_number}
-			</span>
 			<b>{p.name}</b>
-			{#if showWhere}
-				<span class="where">{compById.get(p.component_id)?.name ?? ''}</span>
-			{:else if firstLine(p.description)}
-				<span class="where">{firstLine(p.description)}</span>
-			{/if}
 		</div>
 		<button type="button" class="view" onclick={() => goPart(p)} aria-label="View details of {p.name}">View Details</button>
 	</li>
@@ -822,33 +816,12 @@
 		gap: 2px;
 	}
 
-	.pn {
-		font: 600 11.5px/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-		color: var(--bme-dark-blue);
-		overflow-wrap: anywhere;
-	}
-
-	.pn.blank {
-		color: var(--bme-muted);
-		font-family: inherit;
-		font-weight: 500;
-		font-style: italic;
-	}
-
 	.ptx b {
 		font-size: 14px;
 		font-weight: 650;
 		line-height: 1.3;
 		color: var(--bme-ink);
 		overflow-wrap: anywhere;
-	}
-
-	.where {
-		font-size: 12px;
-		color: var(--bme-muted);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 
 	.view {
@@ -883,27 +856,12 @@
 		color: var(--bme-muted);
 	}
 
-	.eyebrow {
-		margin: 0 0 2px;
-		font-size: 11px;
-		font-weight: 700;
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
-		color: var(--bme-muted);
-	}
-
 	.detail .pname {
-		margin: 0;
+		margin-top: 0;
 		font-size: 19px;
 		line-height: 1.2;
 		color: var(--bme-ink);
 		overflow-wrap: anywhere;
-	}
-
-	.detail > .pn {
-		display: block;
-		margin: 4px 0 12px;
-		font-size: 12.5px;
 	}
 
 	.media {

@@ -228,12 +228,42 @@ function dialGauge(k: Kit, o: GaugeOpts): Built {
         g.add(M(hex(0.16 * R, 0.15 * R), k.L1, 0, 0, -d - 0.08 * R, PI / 2));
         g.add(M(C(0.06 * R, 0.06 * R, 2.2 * R, 20), k.L1, 0, 0, -d - 1.25 * R, PI / 2));
     } else {
-        // adjustable-angle thermometer: swivel under the case, union nut, long stem down
-        g.add(M(C(0.16 * R, 0.16 * R, 0.28 * R, 24), k.L1, 0, -R - 0.12 * R, -d / 2));
-        g.add(M(sphere(0.17 * R), k.L1, 0, -R - 0.32 * R, -d / 2));
-        g.add(M(hex(0.18 * R, 0.2 * R), k.L1, 0, -R - 0.58 * R, -d / 2));
-        g.add(M(C(0.1 * R, 0.1 * R, 0.3 * R, 20), k.L1, 0, -R - 0.82 * R, -d / 2));
-        g.add(M(C(0.06 * R, 0.06 * R, 4.2 * R, 20), k.L1, 0, -R - 3.05 * R, -d / 2));
+        // adjustable-angle thermometer: a hinged, slanted joint on the BACK of the case, then a
+        // vertical union and the long stem hanging behind the case (see the side-on photo)
+        const zs = -d - 0.7 * R; // the stem sits this far behind the case
+        const h1 = new THREE.Vector3(0, -0.2 * R, -d - 0.4 * R); // upper hinge, near the case
+        const h2 = new THREE.Vector3(0, -0.78 * R, zs); // lower hinge, above the stem
+        // stub straight out of the back of the case, with a flange and a clevis block
+        g.add(M(C(0.2 * R, 0.2 * R, 0.06 * R, 28), k.L1, 0, -0.2 * R, -d - 0.03 * R, PI / 2));
+        g.add(M(C(0.15 * R, 0.15 * R, 0.42 * R, 24), k.L1, 0, -0.2 * R, -d - 0.2 * R, PI / 2));
+        g.add(M(B(0.3 * R, 0.3 * R, 0.24 * R), k.L1, 0, -0.2 * R, -d - 0.4 * R));
+        // slotted hinge screws, one each side, at both hinges
+        const screw = (p: THREE.Vector3) => {
+            for (const s of [1, -1]) {
+                g.add(M(C(0.1 * R, 0.1 * R, 0.05 * R, 20), k.L1, s * 0.27 * R, p.y, p.z, 0, 0, PI / 2));
+                g.add(M(B(0.02 * R, 0.14 * R, 0.022 * R), k.D, s * 0.3 * R, p.y, p.z, s * 0.6));
+            }
+        };
+        screw(h1);
+        screw(h2);
+        // angled link plates (one each side) joining the two hinges
+        const dir = h2.clone().sub(h1);
+        const len = dir.length();
+        for (const s of [1, -1]) {
+            const plate = new THREE.Group();
+            plate.position.copy(h1).add(h2).multiplyScalar(0.5);
+            plate.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+            plate.add(M(B(0.05 * R, len + 0.26 * R, 0.24 * R), k.L1, 0, 0, 0));
+            plate.position.x = s * 0.2 * R;
+            g.add(plate);
+        }
+        // lower clevis, knurled swivel nut, union nuts, threaded fitting and the stem
+        g.add(M(B(0.3 * R, 0.3 * R, 0.26 * R), k.L1, 0, h2.y, zs));
+        g.add(M(C(0.16 * R, 0.16 * R, 0.2 * R, 28), k.L1, 0, h2.y - 0.25 * R, zs));
+        g.add(M(hex(0.15 * R, 0.1 * R), k.L1, 0, h2.y - 0.42 * R, zs));
+        g.add(M(hex(0.21 * R, 0.14 * R), k.L1, 0, h2.y - 0.56 * R, zs));
+        g.add(at(thread(k, 0.15 * R, 0.4 * R, k.L1), 0, h2.y - 0.83 * R, zs));
+        g.add(M(C(0.06 * R, 0.06 * R, 4.0 * R, 20), k.L1, 0, h2.y - 1.03 * R - 2.0 * R, zs));
     }
     const base = -((-135 + 0.45 * 270) * DEG);
     return { g, tick: (t) => (needle.rotation.z = base + Math.sin(t * 0.7) * 0.05) };

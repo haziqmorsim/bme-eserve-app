@@ -96,7 +96,7 @@
         grid-template-columns: 280px 1fr;
         gap: 10px;
         align-items: stretch;
-        min-height: 63vh;
+        min-height: calc(63vh / var(--ui-zoom));
     }
 
     @media (min-width: 861px) {

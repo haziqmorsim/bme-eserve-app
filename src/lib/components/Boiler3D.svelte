@@ -6,6 +6,7 @@
     import type { BuiltScene, ClipMode, SceneLabel } from '$lib/boiler-3d/scene';
     import { FLOW_LEGEND, SECTION_COLORS, type FlowKind } from '$lib/boiler-3d/legend';
     import { theme } from '$lib/theme.svelte';
+    import { uiZoom, renderPixelRatio } from '$lib/ui-scale';
     import { Pause, Play, WavesHorizontal, Rotate3d, Scissors, SquareDashed, Eye, RotateCcw, X } from '@lucide/svelte';
 
     let {
@@ -253,7 +254,7 @@
             }
             const host = canvasHost;
             const stageEl = stage;
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setPixelRatio(renderPixelRatio());
             renderer.outputColorSpace = THREE.SRGBColorSpace;
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             renderer.toneMappingExposure = 1.05;
@@ -349,8 +350,9 @@
             controls.maxDistance = 90;
             controls.maxPolarAngle = Math.PI * 0.495;
             controls.zoomSpeed = 0.9;
-            controls.rotateSpeed = 0.8;
-            controls.panSpeed = 0.9;
+            // pointer deltas are in screen px while OrbitControls divides by clientHeight (layout px)
+            controls.rotateSpeed = 0.8 / uiZoom();
+            controls.panSpeed = 0.9 / uiZoom();
             controls.autoRotateSpeed = 2.2; // about 27 s per turn
             // left = rotate, middle = zoom, right = pan; wheel = zoom
             controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
@@ -590,9 +592,13 @@
 
             function resize() {
                 const r = host.getBoundingClientRect();
+                const z = uiZoom();
                 const prevH = heightPx;
-                width = Math.max(1, Math.round(r.width));
-                heightPx = Math.max(1, Math.round(r.height));
+                width = Math.max(1, Math.round(r.width / z));
+                heightPx = Math.max(1, Math.round(r.height / z));
+                renderer.setPixelRatio(renderPixelRatio());
+                controls.rotateSpeed = 0.8 / z;
+                controls.panSpeed = 0.9 / z;
                 if (built && !atHome && prevH > 1 && heightPx !== prevH) keepZoom(heightPx / prevH);
                 renderer.setSize(width, heightPx, false);
                 renderer.domElement.style.width = `${width}px`;

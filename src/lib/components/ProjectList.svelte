@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Boiler, Project, BoilerProject } from "$lib/types";
     import { logActivity } from "$lib/activity";
+    import { grateFor } from "$lib/boiler-design";
     import { ChevronDown, ArrowLeftFromLine, ArrowRightFromLine } from "@lucide/svelte";
 
     let {
@@ -50,7 +51,16 @@
         }, 700);
     }
 
+    function normalise(v: string | null | undefined): string {
+        return (v ?? '').toLowerCase().replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
     let query = $derived(search.trim().toLowerCase());
+    let typeQuery = $derived(normalise(search));
+
+    function grateLabel(b: Boiler): string {
+        return grateFor(b.code, b.name).label;
+    }
 
     type BoilerGroup = { id: string; projectNo: string; projectName: string | null; boilers: Boiler[] };
 
@@ -82,9 +92,16 @@
 
     let groups = $derived.by(() => {
         if (!query) return allGroups;
-        return allGroups.filter(
-            (g) => g.projectNo.toLowerCase().includes(query) || (g.projectName ?? '').toLowerCase().includes(query)
-        );
+        const result: BoilerGroup[] = [];
+        for (const g of allGroups) {
+            if (g.projectNo.toLowerCase().includes(query) || (g.projectName ?? '').toLowerCase().includes(query)) {
+                result.push(g);
+                continue;
+            }
+            const matching = g.boilers.filter((b) => normalise(grateLabel(b)).includes(typeQuery));
+            if (matching.length) result.push({ ...g, boilers: matching });
+        }
+        return result;
     });
 
     let totalMatches = $derived(groups.reduce((n, g) => n + g.boilers.length, 0));
@@ -130,8 +147,8 @@
             <input
                 type="search" 
                 class="boiler-search" 
-                placeholder="Search projects..." 
-                aria-label="Search projects"
+                placeholder="Search projects or boiler types..." 
+                aria-label="Search projects or boiler types"
                 bind:value={search} 
                 oninput={onSearchInput}
             />

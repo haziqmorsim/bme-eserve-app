@@ -2,6 +2,7 @@
     import { onMount } from 'svelte';
     import { Pause, Play, RotateCcw } from '@lucide/svelte';
     import { theme } from '$lib/theme.svelte';
+    import { uiZoom, renderPixelRatio } from '$lib/ui-scale';
 
     let {
         photo = null,
@@ -47,7 +48,7 @@
                 if (dead || !host) return;
 
                 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-                renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                renderer.setPixelRatio(renderPixelRatio());
                 renderer.outputColorSpace = THREE.SRGBColorSpace;
                 renderer.toneMapping = THREE.NeutralToneMapping;
                 renderer.setClearColor(0x000000, 0);
@@ -102,12 +103,14 @@
                 controls.enableDamping = true;
                 controls.dampingFactor = 0.08;
                 controls.enablePan = false;
-                controls.rotateSpeed = 0.9;
+                controls.rotateSpeed = 0.9 / uiZoom();
                 controls.autoRotateSpeed = 3;
 
                 function fit() {
                     const w = host!.clientWidth || 1;
                     const h = host!.clientHeight || 1;
+                    renderer.setPixelRatio(renderPixelRatio());
+                    controls.rotateSpeed = 0.9 / uiZoom();
                     renderer.setSize(w, h, false);
                     camera.aspect = w / h;
                     const vFov = (FOV * Math.PI) / 180;

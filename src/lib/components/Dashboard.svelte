@@ -1039,12 +1039,14 @@
 	.ivl span { font-size: 12.5px; font-weight: 600; color: var(--bme-muted); white-space: nowrap; }
 	.ivl select { width: auto; min-width: 130px; margin-top: 0; padding: 7px 10px; font-size: 13px; }
 
-	.subtabs { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
+	/* tabs share each row evenly, so a wrapped row never leaves an orphan or a wide gap */
+	.subtabs { display: flex; justify-content: flex-start; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; }
 
 	.stab {
 		position: relative;
 		overflow: visible;
-		display: inline-flex; align-items: center; gap: 7px;
+		display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+		flex: 1 1 auto;
 		padding: 8px 18px; border: 1px solid var(--bme-border); border-radius: 8px;
 		background: var(--bme-surface); color: var(--bme-muted);
 		font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
@@ -1052,6 +1054,11 @@
 	}
 
 	.stab.active { background: var(--bme-dark-blue); border-color: var(--bme-dark-blue); color: #ffffff; }
+
+	@media (max-width: 1440px) {
+		.subtabs { gap: 6px; }
+		.stab { padding: 8px 12px; }
+	}
 
 	.sub-select {
 		display: none;

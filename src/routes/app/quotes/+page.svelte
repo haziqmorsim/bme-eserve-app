@@ -699,7 +699,7 @@
     }
 
     .empty {
-        min-height: 53vh;
+        min-height: calc(53vh / var(--ui-zoom));
         display: flex;
         flex-direction: column;
         align-items: center;

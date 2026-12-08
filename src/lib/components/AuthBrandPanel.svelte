@@ -40,7 +40,7 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 32px;
-        min-height: 100vh;
+        min-height: calc(100vh / var(--ui-zoom));
         padding: 44px;
         color: #ffffff;
         background:

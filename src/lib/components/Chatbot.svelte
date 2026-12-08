@@ -476,7 +476,7 @@
 		position: absolute;
 		bottom: 4.5rem;
 		right: 0;
-		width: min(22rem, 90vw);
+		width: min(22rem, calc(90vw / var(--ui-zoom)));
 		height: 30rem;
 		display: flex;
 		flex-direction: column;

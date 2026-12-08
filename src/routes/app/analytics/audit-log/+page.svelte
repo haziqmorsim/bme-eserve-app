@@ -465,7 +465,7 @@
 		border: 1px solid var(--bme-border);
 		border-radius: 6px;
 		font-size: 0.85rem;
-		max-height: 60vh;
+		max-height: calc(60vh / var(--ui-zoom));
 		overflow-y: auto;
 	}
 

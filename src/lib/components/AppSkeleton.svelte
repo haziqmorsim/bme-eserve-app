@@ -867,7 +867,7 @@
         grid-template-columns: 280px 1fr;
         gap: 10px;
         align-items: stretch;
-        min-height: 63vh;
+        min-height: calc(63vh / var(--ui-zoom));
     }
 
     .sidebar {
@@ -1008,7 +1008,7 @@
 
     .subtabs {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-start;
         gap: 8px;
         flex-wrap: wrap;
         margin-bottom: 18px;
@@ -1016,10 +1016,22 @@
 
     .stab {
         display: inline-block;
+        flex: 1 1 auto;
+        text-align: center;
         padding: 8px 18px;
         border: 1px solid transparent;
         font-size: 12.5px;
         color: transparent;
+    }
+
+    @media (max-width: 1440px) {
+        .subtabs {
+            gap: 6px;
+        }
+
+        .stab {
+            padding: 8px 12px;
+        }
     }
 
     .sub-select {

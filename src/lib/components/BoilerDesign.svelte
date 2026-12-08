@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { GrateDef, ResolvedSection, SectionReadingRow } from "$lib/boiler-design";
     import { boilerImageSources, readingsFor } from "$lib/boiler-design";
+    import { uiZoom } from "$lib/ui-scale";
 
     let {
         def, 
@@ -58,8 +59,9 @@
     type Anchor = { top: number; bottom: number; centerX: number };
 
     function computePlacement(anchor: Anchor, w: number, h: number) {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
+        const z = uiZoom();
+        const vw = window.innerWidth / z;
+        const vh = window.innerHeight / z;
 
         let left = anchor.centerX;
         left = Math.min(vw - TIP_MARGIN - w / 2, Math.max(TIP_MARGIN + w / 2, left));
@@ -90,8 +92,9 @@
         tipVisible = false;
         const r = btn.getBoundingClientRect();
 
-        const cx = r.left + r.width / 2;
-        const cy = r.top + r.height / 2;
+        const z = uiZoom();
+        const cx = (r.left + r.width / 2) / z;
+        const cy = (r.top + r.height / 2) / z;
         anchor = { top: cy - DOT_RADIUS, bottom: cy + DOT_RADIUS, centerX: cx };
 
         tip = { key: s.key, ...computePlacement(anchor, TIP_EST_WIDTH, TIP_EST_HEIGHT) };
@@ -143,7 +146,8 @@
         requestAnimationFrame(() => {
             if (open !== t.key) return;
             const r = el.getBoundingClientRect();
-            tip = { ...t, ...computePlacement(a, r.width, r.height) };
+            const z = uiZoom();
+            tip = { ...t, ...computePlacement(a, r.width / z, r.height / z) };
             tipVisible = true;
         });
     });

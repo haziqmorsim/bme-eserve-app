@@ -48,6 +48,11 @@
 	let boilerCode = $derived(
 		Object.fromEntries(boilers.map((b: any) => [b.id, b.code])) as Record<string, string>
 	);
+	let boilerName = $derived(
+		Object.fromEntries(
+			boilers.map((b: any) => [b.id, (b.name ?? '').toString().trim() || b.code])
+		) as Record<string, string>
+	);
 	const sectionLabels = new Map(allSectionKeys().map((s) => [s.key, s.label]));
 	function sectionName(key: string | null | undefined): string {
 		if (!key) return '';
@@ -79,7 +84,7 @@
 	const sortBy = {
 		part_number: (p: any) => p.part_number,
 		name: (p: any) => p.name,
-		boiler: (p: any) => boilerCode[p.components?.boiler_id],
+		boiler: (p: any) => boilerName[p.components?.boiler_id],
 		component: (p: any) => p.components?.name
 	};
 	function setSort(key: string) {
@@ -99,7 +104,7 @@
 			ordered.filter((p: any) => {
 				const q = search.trim().toLowerCase();
 				if (!q) return true;
-				return [p.part_number, p.name, p.description, p.specifications, p.components?.name, boilerCode[p.components?.boiler_id]].some(
+				return [p.part_number, p.name, p.description, p.specifications, p.components?.name, boilerName[p.components?.boiler_id], boilerCode[p.components?.boiler_id]].some(
 					(v: any) => (v ?? '').toString().toLowerCase().includes(q)
 				);
 			}),
@@ -392,7 +397,7 @@
 						>
 						<td style="vertical-align: middle;">{p.name}</td>
 						<td style="text-align: center; vertical-align: middle;"
-							>{boilerCode[p.components?.boiler_id] ?? '—'}</td
+							>{boilerName[p.components?.boiler_id] ?? '—'}</td
 						>
 						<td style="text-align: center; vertical-align: middle;">{p.components?.name ?? '—'}</td>
 						<!-- <td style="text-align: center; vertical-align: middle;">{priceCell(p)}</td>
@@ -426,7 +431,7 @@
 					onchange={onBoilerChange}
 					class:invalid={fieldErr.boiler_id}
 				>
-					{#each boilers as b (b.id)}<option value={b.id}>{b.code}</option>{/each}
+					{#each boilers as b (b.id)}<option value={b.id}>{boilerName[b.id]}</option>{/each}
 				</select>
 				{#if fieldErr.boiler_id}<span class="field-err">{fieldErr.boiler_id}</span>{/if}
 			</label>

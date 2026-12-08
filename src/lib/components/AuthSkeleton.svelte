@@ -154,7 +154,7 @@
     }
 
     .shell {
-        min-height: 100vh;
+        min-height: calc(100vh / var(--ui-zoom));
         display: grid;
         grid-template-columns: minmax(340px, 5fr) 7fr;
         background: var(--bme-page-bg);
@@ -373,7 +373,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        min-height: 100vh;
+        min-height: calc(100vh / var(--ui-zoom));
         padding: 20px;
     }
 
