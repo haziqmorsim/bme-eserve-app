@@ -771,6 +771,17 @@
         cursor: default;
     }
 
+    select.sk:not([multiple]):not([size]) {
+        background-image: linear-gradient(90deg, #dde3ea 25%, #eef2f6 37%, #dde3ea 63%);
+        background-size: 400% 100%;
+        background-repeat: repeat;
+        padding-right: 13px !important;
+    }
+
+    :global(:root[data-theme='dark']) select.sk:not([multiple]):not([size]) {
+        background-image: linear-gradient(90deg, #26374b 25%, #3a556f 37%, #26374b 63%);
+    }
+
     .box:disabled {
         -webkit-text-fill-color: transparent;
     }

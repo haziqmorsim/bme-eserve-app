@@ -6,7 +6,6 @@
     import type { BuiltScene, ClipMode, SceneLabel } from '$lib/boiler-3d/scene';
     import { FLOW_LEGEND, SECTION_COLORS, type FlowKind } from '$lib/boiler-3d/legend';
     import { theme } from '$lib/theme.svelte';
-    import { uiZoom, renderPixelRatio } from '$lib/ui-scale';
     import { Pause, Play, WavesHorizontal, Rotate3d, Scissors, SquareDashed, Eye, RotateCcw, X } from '@lucide/svelte';
 
     let {
@@ -60,6 +59,8 @@
     );
     let menu = $state<'flows' | 'dissect' | null>(null);
     const flowsShown = $derived(FLOW_LEGEND.filter((f) => flowOn[f.kind]).length);
+    // nothing is animated while every flow is off, so there is nothing to pause
+    const canPause = $derived(flowsShown > 0);
 
     // the section shown as selected: the parent owns it in the parts tab
     const currentKey = $derived(mode === 'parts' ? activeKey : selectedKey);
@@ -187,6 +188,10 @@
         api?.applyTools();
     });
     $effect(() => {
+        // turning every flow off clears a pause, so flows don't come back frozen
+        if (!canPause) paused = false;
+    });
+    $effect(() => {
         // read first: `api?.setSpin(spinning)` would skip reading `spinning` while api is still null
         const on = spinning;
         api?.setSpin(on);
@@ -254,7 +259,7 @@
             }
             const host = canvasHost;
             const stageEl = stage;
-            renderer.setPixelRatio(renderPixelRatio());
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
             renderer.outputColorSpace = THREE.SRGBColorSpace;
             renderer.toneMapping = THREE.ACESFilmicToneMapping;
             renderer.toneMappingExposure = 1.05;
@@ -350,9 +355,8 @@
             controls.maxDistance = 90;
             controls.maxPolarAngle = Math.PI * 0.495;
             controls.zoomSpeed = 0.9;
-            // pointer deltas are in screen px while OrbitControls divides by clientHeight (layout px)
-            controls.rotateSpeed = 0.8 / uiZoom();
-            controls.panSpeed = 0.9 / uiZoom();
+            controls.rotateSpeed = 0.8;
+            controls.panSpeed = 0.9;
             controls.autoRotateSpeed = 2.2; // about 27 s per turn
             // left = rotate, middle = zoom, right = pan; wheel = zoom
             controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
@@ -592,13 +596,9 @@
 
             function resize() {
                 const r = host.getBoundingClientRect();
-                const z = uiZoom();
                 const prevH = heightPx;
-                width = Math.max(1, Math.round(r.width / z));
-                heightPx = Math.max(1, Math.round(r.height / z));
-                renderer.setPixelRatio(renderPixelRatio());
-                controls.rotateSpeed = 0.8 / z;
-                controls.panSpeed = 0.9 / z;
+                width = Math.max(1, Math.round(r.width));
+                heightPx = Math.max(1, Math.round(r.height));
                 if (built && !atHome && prevH > 1 && heightPx !== prevH) keepZoom(heightPx / prevH);
                 renderer.setSize(width, heightPx, false);
                 renderer.domElement.style.width = `${width}px`;
@@ -637,7 +637,7 @@
             const lastLift = new Map<string, number>();
             const lastShift = new Map<string, number>();
             type Rect = { x0: number; y0: number; x1: number; y1: number };
-            type PlacedLabel = Pick<SceneLabel, 'id' | 'text' | 'section' | 'anchor' | 'lift'>;
+            type PlacedLabel = Pick<SceneLabel, 'id' | 'text' | 'section' | 'anchor' | 'lift' | 'below'>;
             const placed: Rect[] = [];
             const TOOLS_W = 58; // collapsed toolbar column + margin
             const TOOLS_H = 280;
@@ -677,32 +677,45 @@
                     let lift = l.lift ?? 22;
                     let below = false;
                     let clear = false;
-                    for (let i = 0; i < 14; i++) {
-                        const r = above(lift);
-                        if (r.y0 < 4) break;
-                        const hit = hitAt(r);
-                        if (!hit) {
-                            clear = true;
-                            break;
+                    const tryAbove = () => {
+                        let lf = l.lift ?? 22;
+                        for (let i = 0; i < 14; i++) {
+                            const r = above(lf);
+                            if (r.y0 < 4) return;
+                            const hit = hitAt(r);
+                            if (!hit) {
+                                clear = true;
+                                lift = lf;
+                                below = false;
+                                return;
+                            }
+                            lf += r.y1 - hit.y0 + 1;
+                            if (lf > 180) return;
                         }
-                        lift += r.y1 - hit.y0 + 1;
-                        if (lift > 180) break;
-                    }
-                    if (!clear) {
-                        let drop = 22;
+                    };
+                    const tryBelow = () => {
+                        // a label marked `below` hangs under its anchor from the start
+                        let drop = l.below ? (l.lift ?? 22) : 22;
                         for (let i = 0; i < 14; i++) {
                             const r = under(drop);
-                            if (r.y1 > heightPx - 4) break;
+                            if (r.y1 > heightPx - 4) return;
                             const hit = hitAt(r);
                             if (!hit) {
                                 clear = true;
                                 below = true;
                                 lift = drop;
-                                break;
+                                return;
                             }
                             drop += hit.y1 - r.y0 + 1;
-                            if (drop > 160) break;
+                            if (drop > 160) return;
                         }
+                    };
+                    if (l.below) {
+                        tryBelow();
+                        if (!clear) tryAbove();
+                    } else {
+                        tryAbove();
+                        if (!clear) tryBelow();
                     }
                     if (!clear) lift = l.lift ?? 22;
                     // keep the chip inside the stage; the leader stays on its part
@@ -864,7 +877,7 @@
 
         {#if ready}
             <div class="tools" role="toolbar" aria-orientation="vertical" aria-label="3D view controls">
-                <button type="button" class="tb" class:alert={paused} aria-pressed={paused} onclick={() => (paused = !paused)} title={paused ? 'Play flow' : 'Pause flow'}>
+                <button type="button" class="tb" class:alert={paused} aria-pressed={paused} disabled={!canPause} onclick={() => (paused = !paused)} title={!canPause ? 'Turn on a flow to pause it' : paused ? 'Play flow' : 'Pause flow'}>
                     {#if paused}<Play size={16} />{:else}<Pause size={16} />{/if}
                     <span class="tl">{paused ? 'Play flow' : 'Pause flow'}</span>
                 </button>
@@ -1212,7 +1225,12 @@
         }
     }
 
-    .tb:hover {
+    .tb:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .tb:not(:disabled):hover {
         background: var(--st-btn-hover);
     }
 
