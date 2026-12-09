@@ -17,9 +17,13 @@ from nltk.stem import SnowballStemmer, WordNetLemmatizer
 from nltk.tokenize import RegexpTokenizer
 
 from knowledge import (
+    CONTACT_FALLBACK,
     CUES,
+    DOMAIN_TERMS,
     FILLER_WORDS,
+    GENERIC_TERMS,
     HUMAN_HANDOFF,
+    OFF_TOPIC_ANSWER,
     INTENTS,
     KEEP_WORDS,
     PATH_PREFIXES,
@@ -117,10 +121,21 @@ _REPLACEMENTS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
 
 _TOKENIZER = RegexpTokenizer(r"[a-z0-9]+(?:[./][a-z0-9]+)*")
 _PART_TOKEN = re.compile(r"\b[a-z0-9][a-z0-9-]{4,}[a-z0-9]\b", re.IGNORECASE)
+_PART_NUMBER_LIKE = re.compile(r"\b(?=[a-z0-9-]*\d[a-z0-9-]*\d[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9-]{6,}\b", re.I)
 _BOILER_CODE = re.compile(r"\bbm[\s-]?(\d{1,4})\b(?!-[a-z])", re.IGNORECASE)
 _REFERENCE = re.compile(r"\b[a-z]{2,6}-\d{4}-\d{2,6}\b", re.IGNORECASE)
 
 _POS_MAP = {"J": "a", "V": "v", "N": "n", "R": "r"}
+
+_CONTACT_WORDS = re.compile(r"\b(representative|contact|whatsapp|reach (?:us|our team)|get in touch)\b", re.I)
+
+_RESTRICTED_FAQ_WORDS = {
+    "dashboard": re.compile(r"\bdashboards?\b", re.I),
+    "analytics": re.compile(r"\banalytics\b", re.I),
+    "enquiries": re.compile(r"\benquiries page\b", re.I),
+    "settings": re.compile(r"\bsettings\b", re.I),
+    "others": re.compile(r"\bothers page\b", re.I),
+}
 _QUESTION_WORDS = ("why", "how", "where", "what", "when", "which", "who")
 
 _CUE_PATTERNS = {
@@ -306,8 +321,9 @@ class Part:
 class UserContext:
     role: str = "customer"
     allowed: set[str] = field(default_factory=set)
-    boilers: list[dict] = field(default_factory=list)  # [{id, code, name}]
+    boilers: list[dict] = field(default_factory=list)
     path: str = ""
+    contact_email: str = ""
 
 
 class Engine:
@@ -326,6 +342,7 @@ class Engine:
         self._build_faq_index()
         self._build_part_index()
         self._lex_vocab = self.faq_q.vocabulary() | self.faq_a.vocabulary() | self.phrase_index.vocabulary() | self.part_index.vocabulary()
+        self.scope_vocab = self._build_scope_vocab()
         self.faq_qtype = {f.id: self._question_type(normalise(f.question).split()) for f in self.faqs}
         self.faq_intent = {}
         for f in self.faqs:
@@ -335,6 +352,66 @@ class Engine:
                 for label, score in self.classify(proc, self.expand(proc.content)):
                     votes[label] += weight * score
             self.faq_intent[f.id] = max(votes, key=votes.get) if votes else ""
+
+    def _build_scope_vocab(self) -> set[str]:
+        """Words that put a message in scope: app pages, FAQ questions and the catalogue."""
+        texts: list[str] = []
+        for t in TARGETS:
+            texts.append(t.label)
+            texts.extend(t.phrases)
+        for intent in INTENTS:
+            if intent.key not in SMALL_TALK:
+                texts.extend(intent.phrases)
+        texts.extend(f.question for f in self.faqs)
+        for p in self.parts:
+            texts.extend((p.name, p.component))
+        vocab = set(DOMAIN_TERMS)
+        for text in texts:
+            vocab.update(self.text.process(text, correct=False).content)
+        return {w for w in vocab if len(w) > 2 and w not in GENERIC_TERMS and w not in FILLER_WORDS}
+
+    def in_scope(self, proc: Processed, ents: dict, intents: list[tuple[str, float]]) -> bool:
+        """False only when nothing in the message relates to the app, boilers or parts."""
+        if ents["parts"] or ents["boilers"] or ents["references"]:
+            return True
+        top, conf = intents[0] if intents else ("unknown", 0.0)
+        if top in SMALL_TALK and conf >= CONF_MIN and len(proc.content) <= 3:
+            return True
+        fixed_from = {fixed: original for original, fixed in proc.corrections.items()}
+        trusted = set()
+        for word in proc.content:
+            original = fixed_from.get(word)
+            if original and (len(original) < 5 or edit_distance(original, word) > 1):
+                continue
+            trusted.add(word)
+        words = {w for w in trusted if w not in FILLER_WORDS and len(w) > 2 and not w.isdigit()}
+        specific = words - GENERIC_TERMS
+        if not specific or specific & self.scope_vocab:
+            return True
+        sure_app_intent = top.startswith("nav:") or top in {"request_status", "pricing", "current_page"}
+        return sure_app_intent and conf >= CONF_SURE
+
+    def contact(self, ctx: UserContext) -> str:
+        email = (ctx.contact_email or "").strip()
+        return f"**{email}**" if email else CONTACT_FALLBACK
+
+    def handoff(self, ctx: UserContext) -> str:
+        return HUMAN_HANDOFF.format(contact=self.contact(ctx))
+
+    def how(self, t: Target, ctx: UserContext) -> str:
+        """The target's how-to, without mentioning tabs the user can't open."""
+        for access, text in t.how_without:
+            if access not in ctx.allowed:
+                return text
+        return t.how
+
+    def _faq_visible(self, f: "Faq", ctx: UserContext) -> bool:
+        """Hide FAQs about pages this user can't open (e.g. the Dashboard for some customers)."""
+        text = f"{f.question} {f.answer}"
+        for t in TARGETS:
+            if t.key in _RESTRICTED_FAQ_WORDS and not self._can_open(t, ctx) and _RESTRICTED_FAQ_WORDS[t.key].search(text):
+                return False
+        return True
 
     @staticmethod
     def _real_number(num: str | None) -> bool:
@@ -523,7 +600,7 @@ class Engine:
         intents = self.classify(proc, self.expand(proc.content))
         top_intent, top_conf = intents[0] if intents else ("unknown", 0.0)
         query = self.expand(self._terms(proc.content))
-        faqs = self.rank_faqs(query)
+        faqs = [(f, sc) for f, sc in self.rank_faqs(query) if self._faq_visible(f, ctx)]
         parts = self.rank_parts(query)
         target_scores = self.rank_targets(query)
         ents = self.entities(message)
@@ -556,7 +633,10 @@ class Engine:
         result["parts"] = [self._part_json(p, ctx, s) for p, s in scored]
 
         answer, links, source = (None, [], None)
-        if not has_image:
+        if not has_image and not self.in_scope(proc, ents, intents):
+            answer, links, source = OFF_TOPIC_ANSWER, [], "off_topic"
+            result["parts"] = []
+        elif not has_image:
             answer, links, source = self._direct_answer(proc, intents, faqs, ents, ctx, target_scores)
         if answer:
             result["mode"] = "direct"
@@ -600,7 +680,7 @@ class Engine:
 
         if ents["parts"]:
             if top == "pricing":
-                names = ", ".join(f"**{p.part_number}** ({p.name})" for p in ents["parts"])
+                names = ", ".join(f"**{p.name}**" for p in ents["parts"])
                 return f"{names}: {PRICING_ANSWER}", cart, "pricing"
             text, links = self._parts_answer(ents["parts"], ctx)
             return text, links, "parts"
@@ -616,7 +696,7 @@ class Engine:
         if sure and top == "pricing":
             return PRICING_ANSWER, cart, "pricing"
         if sure and top == "human":
-            return HUMAN_HANDOFF, cart, "human"
+            return self.handoff(ctx), cart, "human"
 
         if faq_best and faq_score >= FAQ_DIRECT and not (intent_target and conf >= 0.8 and faq_score < 0.55):
             return faq(faq_best)
@@ -675,19 +755,20 @@ class Engine:
         if not self._can_open(t, ctx):
             if t.staff_only and ctx.role == "customer":
                 return (
-                    f"**{t.label}** is only available to Boilermech staff accounts. {HUMAN_HANDOFF}",
+                    f"**{t.label}** is only available to Boilermech staff accounts. {self.handoff(ctx)}",
                     [],
                 )
             if t.key == "dashboard":
                 return (
-                    "The boiler **Dashboard** isn't enabled for your account. Your Boilermech "
-                    "representative can turn it on for you. You can still use each boiler's Spare "
-                    "Parts tab from [Home](/app).",
+                    "The boiler **Dashboard** isn't enabled for your account, so I can't help with "
+                    "readings, alerts or trends. To have it turned on, please contact Boilermech at "
+                    f"{self.contact(ctx)}. You can still use each boiler's Spare Parts tab from "
+                    "[Home](/app).",
                     [{"label": "Home", "href": "/app"}],
                 )
             return (
-                f"Your account doesn't have access to **{t.label}**. Your Boilermech representative "
-                "can enable it for you.",
+                f"Your account doesn't have access to **{t.label}**. To have it enabled, please "
+                f"contact Boilermech at {self.contact(ctx)}.",
                 [],
             )
 
@@ -700,7 +781,7 @@ class Engine:
             )
 
         sub = self._pick_sub(t, proc)
-        text = t.how
+        text = self.how(t, ctx)
         if sub and sub.note:
             text = f"{text} Then {sub.note}."
         if sub and sub.summary:
@@ -715,7 +796,7 @@ class Engine:
             if not boilers:
                 return (
                     "Your account doesn't have any boilers assigned yet, so there is nothing to show "
-                    "here. Please contact your Boilermech representative to have your projects "
+                    f"here. Please contact Boilermech at {self.contact(ctx)} to have your projects "
                     "assigned.",
                     [],
                 )
@@ -770,15 +851,35 @@ class Engine:
             if len(links) == 2:
                 break
         text = faq.answer.strip()
+        # FAQs are edited in Settings and may point to a representative or WhatsApp;
+        # always give the current contact e-mail as well.
+        email = (ctx.contact_email or "").strip()
+        if email and email.lower() not in text.lower() and _CONTACT_WORDS.search(text):
+            text += f"\n\nYou can contact Boilermech at **{email}**."
         if links:
             text += "\n\nOpen: " + " · ".join(self._link(l["label"], l["href"]) for l in links)
         return text, links
 
+    @staticmethod
+    def _scrub(text: str) -> str:
+        """Drop anything that looks like a part number: they aren't shown to users."""
+        cleaned = _PART_NUMBER_LIKE.sub("", text or "")
+        return re.sub(r"\s{2,}", " ", cleaned).strip(" -,;:()")
+
+    def _part_detail(self, p: Part) -> str:
+        bits = []
+        comp = self._scrub(p.component)
+        if comp and comp.lower() not in p.name.lower():
+            bits.append(comp)
+        desc = self._scrub(p.description)
+        if desc and desc.lower() != p.name.lower() and desc.lower() != comp.lower():
+            bits.append(desc)
+        return f" ({'; '.join(bits)})" if bits else ""
+
     def _parts_answer(self, parts: list[Part], ctx: UserContext) -> tuple[str, list[dict]]:
         lines, links = [], []
         for p in parts[:5]:
-            desc = f" ({p.description})" if p.description and p.description.lower() != p.name.lower() else ""
-            line = f"• **{p.part_number}** — {p.name}{desc}"
+            line = f"• **{p.name}**{self._part_detail(p)}"
             boiler = self._visible_boiler_for(p, ctx)
             if boiler and "parts" in ctx.allowed:
                 href = self._boiler_href(str(boiler["id"]), "parts")
@@ -787,14 +888,13 @@ class Engine:
                 links.append({"label": link_label, "href": href})
             lines.append(line)
         tail = (
-            "Search for the part number in the Spare Parts tab and click **Add** to put it in your "
+            "Open the Spare Parts tab, search for the part name and click **Add** to put it in your "
             "Cart. Pricing and availability are confirmed on your quotation."
         )
         if not links:
             tail = (
-                "This part isn't listed under the boilers assigned to your account. Submit a "
-                "request from your [Cart](/app/quotes) with a note, or ask your Boilermech "
-                "representative."
+                "This part isn't listed under the boilers assigned to your account. Please contact "
+                f"Boilermech at {self.contact(ctx)}."
             )
         return "\n".join(lines) + "\n\n" + tail, links
 
@@ -805,7 +905,7 @@ class Engine:
         if not found:
             return (
                 f"{', '.join(codes)} isn't one of the boilers assigned to your account. If it should "
-                "be, please contact your Boilermech representative.",
+                f"be, please contact Boilermech at {self.contact(ctx)}.",
                 [],
             )
         tab = "dashboard" if top == "nav:dashboard" and "dashboard" in ctx.allowed else "parts"
@@ -821,7 +921,7 @@ class Engine:
         ]
         text = "Here you go: " + " · ".join(self._link(l["label"], l["href"]) for l in links)
         if missing:
-            text += f"\n\n{', '.join(missing)} isn't assigned to your account."
+            text += f"\n\n{', '.join(missing)} isn't assigned to your account. If it should be, please contact Boilermech at {self.contact(ctx)}."
         return text, links
 
     def _status_answer(self, refs: list[str], ctx: UserContext) -> tuple[str, list[dict]]:
@@ -847,9 +947,9 @@ class Engine:
             t = TARGET_BY_KEY[tab.group(1)]
         sub = self._sub_for_path(t, ctx.path)
         if sub:
-            detail = sub.summary or f"{t.summary} {t.how}"
+            detail = sub.summary or f"{t.summary} {self.how(t, ctx)}"
             return f"You're on **{t.label} → {sub.label}**. {detail}", []
-        return f"You're on **{t.label}**. {t.summary} {t.how}", []
+        return f"You're on **{t.label}**. {t.summary} {self.how(t, ctx)}", []
 
     @staticmethod
     def _sub_for_path(t: Target, path: str):
@@ -883,7 +983,7 @@ class Engine:
         return (
             "I can help you find your way around BME e-Serve (try \"where is my cart?\" or "
             "\"how do I change my password?\"), answer questions about how requests work, look up "
-            "spare parts by name or part number, and identify a part from a photo you upload. "
+            "spare parts by name, and identify a part from a photo you upload. "
             f"Pages you can open: {page_links}."
         )
 
@@ -903,6 +1003,17 @@ class Engine:
         if current:
             lines.append(f"- The user is currently on: {current.label} ({ctx.path})")
         lines.append(f"- User role: {ctx.role}")
+        if "dashboard" in ctx.allowed:
+            lines.append("- Dashboard access: yes (readings, alerts, trends and maintenance can be mentioned)")
+        else:
+            lines.append(
+                "- Dashboard access: NO. Do not mention the Dashboard, live readings, alerts, trends or "
+                "error codes on it, and do not ask the user to check them."
+            )
+        lines.append(
+            f"- When the user needs a person, or you are unsure of the answer: ask them to contact "
+            f"Boilermech at {self.contact(ctx)}."
+        )
 
         lines.append("App map for this user (link ONLY these paths, exactly as written):")
         for t in TARGETS:
@@ -939,7 +1050,7 @@ class Engine:
         if nav:
             lines.append("How-to for the pages this message is most likely about:")
             for t in nav[:3]:
-                lines.append(f"- {t.label}: {t.how}")
+                lines.append(f"- {t.label}: {self.how(t, ctx)}")
 
         useful = [(f, s) for f, s in faqs[:3] if s >= FAQ_CONTEXT]
         if useful:
@@ -949,18 +1060,17 @@ class Engine:
 
         if parts:
             lines.append(
-                "Catalogue parts matching the message by keyword (suggest ONLY real catalogue parts):"
+                "Catalogue parts matching the message by keyword (suggest ONLY these, by name; "
+                "never show part numbers):"
             )
             for p in parts[:6]:
-                num = p.part_number or "(no part number yet)"
-                desc = f" - {p.description}" if p.description else ""
                 boiler = self._visible_boiler_for(p, ctx)
                 where = (
                     f" [{boiler.get('code')} Spare Parts](/app?boiler={boiler.get('id')}&tab=parts)"
                     if boiler and "parts" in ctx.allowed
                     else ""
                 )
-                lines.append(f"- {num} | {p.name}{desc}{where}"[:260])
+                lines.append(f"- {p.name}{self._part_detail(p)}{where}"[:260])
         if has_image:
             lines.append("- The user attached a photo; identify the part from the image.")
         return "\n".join(lines)

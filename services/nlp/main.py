@@ -52,6 +52,7 @@ class AnalyzeRequest(BaseModel):
     allowed: list[str] = Field(default_factory=list)
     boilers: list[Boiler] = Field(default_factory=list, max_length=500)
     has_image: bool = False
+    contact_email: str | None = Field(default=None, max_length=320)
 
 @app.get("/health")
 def health():
@@ -75,6 +76,7 @@ def analyze(body: AnalyzeRequest, x_eserve_key: str | None = Header(default=None
         allowed=set(body.allowed),
         boilers=[b.model_dump() for b in body.boilers],
         path=body.path or "",
+        contact_email=body.contact_email or "",
     )
     return engine.analyze(body.message, ctx, has_image=body.has_image)
 

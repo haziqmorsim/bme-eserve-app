@@ -84,6 +84,7 @@ export async function analyzeMessage(input: {
     path: string | null;
     user: NlpUser;
     hasImage: boolean;
+    contactEmail: string;
 }): Promise<NlpResult | null> {
     const base = env.NLP_SERVICE_URL;
     if (!base || !input.message.trim()) return null;
@@ -104,7 +105,8 @@ export async function analyzeMessage(input: {
                 role: input.user.role,
                 allowed: input.user.allowed,
                 boilers: input.user.boilers,
-                has_image: input.hasImage
+                has_image: input.hasImage,
+                contact_email: input.contactEmail || null
             }),
             signal: controller.signal
         });
@@ -122,10 +124,10 @@ export async function analyzeMessage(input: {
 }
 
 const FALLBACK_PAGES: Array<{ key: string; line: string; subs?: string[] }> = [
-    { key: 'home', line: '[Home](/app): your projects and boilers. Choose a boiler to open its Spare Parts (and Dashboard, if enabled) tab.' },
+    { key: 'home', line: '[Home](/app): your projects. Choose a project to open its boiler and its Spare Parts tab.' },
     {
         key: 'parts',
-        line: 'Spare Parts: open a boiler from [Home](/app), then its Spare Parts tab. Click a section on the 3D boiler or pick it from the Boiler sections list, choose a component and part, set the quantity and click Add. Search by part number, name or description. Parts can show a 3D view or a Photo.'
+        line: 'Spare Parts: open a boiler from [Home](/app), then its Spare Parts tab. Click a section on the 3D boiler or pick it from the Boiler sections list, choose a component and part, set the quantity and click Add. Search by part name or description. Parts can show a 3D view or a Photo.'
     },
     {
         key: 'dashboard',
@@ -158,8 +160,10 @@ const FALLBACK_PAGES: Array<{ key: string; line: string; subs?: string[] }> = [
     { key: 'settings', line: '[Settings](/app/settings): tabs Projects, Boilers, Parts, Users, General and FAQ (staff).' }
 ];
 
-export function fallbackAppMap(user: NlpUser | null, path: string | null): string {
+export function fallbackAppMap(user: NlpUser | null, path: string | null, contactEmail = ''): string {
     const lines = ['', '', 'App map (the NLP service is unavailable; link ONLY these paths, exactly as written):'];
+    const contact = contactEmail ? `Boilermech at ${contactEmail}` : 'their Boilermech representative';
+    lines.push(`- When the user needs a person, or you are unsure of the answer: ask them to contact ${contact}.`);
     if (!user) {
         lines.push('- The user\'s access could not be checked. Give plain directions and only link [Home](/app), [Cart](/app/quotes), [History](/app/history) and [Profile](/app/profile).');
         return lines.join('\n');
@@ -177,6 +181,11 @@ export function fallbackAppMap(user: NlpUser | null, path: string | null): strin
     lines.push('- Everyone: [FAQ](/app/faq) and [Privacy Policy](/app/policy) (footer), the bell for notifications, the light/dark toggle, and Sign Out (top right).');
     if (hidden.length) lines.push(`- Not available to this user (do not offer them): ${hidden.join(', ')}`);
     lines.push(`- User role: ${user.role}`);
+    lines.push(
+        allowed.has('dashboard')
+            ? '- Dashboard access: yes.'
+            : '- Dashboard access: NO. Do not mention the Dashboard, live readings, alerts, trends or error codes.'
+    );
     if (path) lines.push(`- The user is currently on: ${path.slice(0, 200)}`);
     if (user.boilers.length) {
         const shown = user.boilers
@@ -190,12 +199,37 @@ export function fallbackAppMap(user: NlpUser | null, path: string | null): strin
     return lines.join('\n');
 }
 
+export function suggestedQuestions(user: NlpUser | null): string[] {
+    if (!user) return [];
+    const can = new Set(user.allowed);
+    const pick: string[] = [];
+    const add = (key: string | null, question: string) => {
+        if ((key === null || can.has(key)) && pick.length < 4) pick.push(question);
+    };
+    if (isStaffRole(user.role)) {
+        add('requests', 'Where are the open customer requests?');
+        add('analytics', 'Where can I see the demand forecast?');
+        add('parts', 'How do I find a spare part for a boiler?');
+        add('others', 'How do I convert a shipping invoice to Excel?');
+        add('enquiries', 'Where are the unreplied enquiries?');
+        add('cart', 'How do I submit a quotation request?');
+    } else {
+        add('parts', 'How do I find spare parts for my boiler?');
+        add('cart', 'How do I submit a quotation request?');
+        add('history', 'Where can I see my past requests?');
+        add('dashboard', "Where can I see my boiler's alerts?");
+        add('parts', 'Can you identify a part from a photo?');
+        add('profile', 'How do I change my password?');
+    }
+    return pick;
+}
+
 export function nlpPartsAsRetrieved(parts: NlpPart[]): RetrievedPart[] {
     return parts
-        .filter((p): p is NlpPart & { id: string; part_number: string } => !!p.id && !!p.part_number)
+        .filter((p): p is NlpPart & { id: string } => !!p.id)
         .map((p) => ({
             id: p.id,
-            part_number: p.part_number,
+            part_number: p.part_number ?? '',
             name: p.name,
             description: p.description,
             in_stock: null,

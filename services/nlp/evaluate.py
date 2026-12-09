@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -149,7 +150,47 @@ CASES: list[tuple[str, str, str]] = [
     ("how do i add 3 of the same part", "nav:parts|nav:cart|assist", CUSTOMER),
     ("where are the instrument panel parts", "nav:parts|assist", CUSTOMER),
     ("where can i see live readings for a boiler section", "nav:dashboard|nav:model3d", STAFF),
+    ("what is the capital of france", "off_topic", CUSTOMER),
+    ("write me a poem about the sea", "off_topic", CUSTOMER),
+    ("who won the football match last night", "off_topic", CUSTOMER),
+    ("tell me a joke", "off_topic", CUSTOMER),
+    ("recommend a good movie", "off_topic", CUSTOMER),
+    ("how do i cook nasi lemak", "off_topic", CUSTOMER),
+    ("translate good morning to japanese", "off_topic", CUSTOMER),
+    ("write python code to sort a list", "off_topic", CUSTOMER),
+    ("who is the prime minister of malaysia", "off_topic", CUSTOMER),
+    ("can you help me with my homework", "off_topic|assist", CUSTOMER),
+    ("explain quantum physics", "off_topic", STAFF),
+    ("my water drum is not working which part should i replace", "assist", CUSTOMER),
+    ("the feed pump makes noise", "assist", CUSTOMER),
+    ("chimney has black smoke", "assist", CUSTOMER),
+    ("the conveyor chain broke", "assist", CUSTOMER),
+    ("i need to talk to someone", "human", CUSTOMER),
+    ("where can i see the boiler alerts", "nav:dashboard", CUSTOMER),
+    ("show me the trends for my boiler", "nav:dashboard", CUSTOMER),
 ]
+
+CONTACT = "admin@example.com"
+PART_NUMBER_LIKE = re.compile(r"\b(?=[a-z0-9-]*\d[a-z0-9-]*\d[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9-]{6,}\b", re.I)
+
+
+def policy_problems(question: str, result: dict, user: UserContext) -> list[str]:
+    """Rules every answer must follow, whatever the expected outcome."""
+    problems = []
+    text = (result.get("answer") or "") + "\n" + (result.get("context") or "")
+    visible = re.sub(r"\([^)]*\)", "", result.get("answer") or "")
+    visible = re.sub(r"\bBM-\d{1,4}\b|\b[a-z]{2,6}-\d{4}-\d{2,6}\b", "", visible, flags=re.I)
+    if PART_NUMBER_LIKE.search(visible) and not PART_NUMBER_LIKE.search(question):
+        problems.append("shows a part number")
+    if "dashboard" not in user.allowed and result.get("source") != "nav:dashboard":
+        if re.search(r"\bdashboard\b", result.get("answer") or "", re.I):
+            problems.append("mentions the Dashboard to a user without access")
+    if re.search(r"representative", result.get("answer") or "", re.I) and CONTACT not in text:
+        problems.append("hands off without the contact e-mail")
+    if result.get("source") in {"human", "nav:dashboard"} and "dashboard" not in user.allowed and CONTACT not in text:
+        problems.append("hands off without the contact e-mail")
+    return problems
+
 
 def outcome(result: dict, engine: Engine) -> str:
     if result["mode"] != "direct":
@@ -198,14 +239,17 @@ def main() -> int:
 
     engine = Engine(faqs, parts, resources)
     users = {
-        CUSTOMER: UserContext(CUSTOMER, {"home", "parts", "cart", "history", "profile"}, boilers[:2], "/app"),
-        STAFF: UserContext(STAFF, {"home", "parts", "dashboard", "cart", "history", "profile", "requests", "enquiries", "analytics", "others", "settings"}, boilers, "/app"),
+        CUSTOMER: UserContext(CUSTOMER, {"home", "parts", "cart", "history", "profile"}, boilers[:2], "/app", CONTACT),
+        STAFF: UserContext(STAFF, {"home", "parts", "dashboard", "cart", "history", "profile", "requests", "enquiries", "analytics", "others", "settings"}, boilers, "/app", CONTACT),
     }
 
     passed, failures, wrong_direct = 0, [], 0
     for question, expected, role in CASES:
         result = engine.analyze(question, users[role])
         got = outcome(result, engine)
+        problems = policy_problems(question, result, users[role])
+        if problems:
+            got = f"{got} [{'; '.join(problems)}]"
         ok = matches(got, expected, result)
         passed += ok
         if not ok:

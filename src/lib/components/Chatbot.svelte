@@ -1,9 +1,16 @@
 <script lang="ts">
 	import { PUBLIC_WHATSAPP_BUSINESS_NUMBER } from '$env/static/public';
-	import { Headset, Image as ImageIcon, ThumbsDown, ThumbsUp } from '@lucide/svelte';
+	import { Headset, Image as ImageIcon, ThumbsDown, ThumbsUp, Sparkles } from '@lucide/svelte';
 	import { fly } from 'svelte/transition';
 	import { cubicInOut } from 'svelte/easing';
 	import { page } from '$app/state';
+	import {
+		ALLOWED_IMAGE_TYPES,
+		MAX_MESSAGE_CHARS,
+		MAX_UPLOAD_BYTES,
+		redactPersonalData,
+		redactionNotice
+	} from '$lib/chat-safety';
 
 	let isLoginPage = $derived(page.url.pathname === '/login');
 
@@ -13,6 +20,7 @@
 		image?: string;
 		suggestionId?: string | null;
 		feedback?: 'accepted' | 'rejected' | null;
+		note?: string;
 	};
 
 	let { supabase = null, user = null }: { supabase?: any; user?: any } = $props();
@@ -113,9 +121,42 @@
 		{
 			role: 'assistant',
 			content:
-				'Hi! I can help you find your way around BME e-Serve App. You can also upload a photo of a boiler part and I will try to identify the right spare part. What are you looking for?'
+				'Hi! I can help you find your way around BME e-Serve, find the right spare parts for your boiler and answer questions about quotation requests. You can also upload a photo of a boiler part. What are you looking for?'
 		}
 	]);
+
+	let suggestions = $state<string[]>([]);
+	let suggestionsLoaded = false;
+	let showSuggestions = $derived(
+		suggestions.length > 0 && !loading && !messages.some((m) => m.role === 'user')
+	);
+
+	async function loadSuggestions() {
+		if (suggestionsLoaded || !user) return;
+		suggestionsLoaded = true;
+		try {
+			const res = await fetch('/api/chat', { method: 'GET' });
+			if (!res.ok) return;
+			const data = await res.json();
+			suggestions = Array.isArray(data?.suggestions)
+				? data.suggestions.filter((q: unknown): q is string => typeof q === 'string').slice(0, 4)
+				: [];
+		} catch {
+			// The chat works without suggestions.
+		}
+	}
+
+	$effect(() => {
+		if (open) void loadSuggestions();
+	});
+
+	function askSuggestion(question: string) {
+		if (loading) return;
+		input = question;
+		void send();
+	}
+
+	let uploadError = $state('');
 
 	let pendingImage = $state<{ dataUrl: string; name: string } | null>(null);
 	let fileInput = $state<HTMLInputElement>();
@@ -160,12 +201,22 @@
 		const target = e.currentTarget as HTMLInputElement;
 		const file = target.files?.[0];
 		target.value = '';
-		if (!file || !file.type.startsWith('image/')) return;
+		uploadError = '';
+		if (!file) return;
+		if (!(ALLOWED_IMAGE_TYPES as readonly string[]).includes(file.type)) {
+			uploadError = 'Please choose a JPG, PNG, WEBP or GIF photo.';
+			return;
+		}
+		if (file.size > MAX_UPLOAD_BYTES) {
+			uploadError = 'That photo is larger than 10 MB. Please choose a smaller one.';
+			return;
+		}
 		try {
 			const dataUrl = await downscaleImage(file);
-			pendingImage = { dataUrl, name: file.name };
+			pendingImage = { dataUrl, name: file.name.slice(0, 120) };
 		} catch {
 			pendingImage = null;
+			uploadError = "That photo couldn't be read. Please try another one.";
 		}
 	}
 
@@ -194,14 +245,16 @@
 	}
 
 	async function send() {
-		const text = input.trim();
-		if ((!text && !pendingImage) || loading) return;
+		const typed = input.trim().slice(0, MAX_MESSAGE_CHARS);
+		if ((!typed && !pendingImage) || loading) return;
 		input = '';
+		uploadError = '';
 		const image = pendingImage?.dataUrl ?? undefined;
 		const imageName = pendingImage?.name ?? 'photo.jpg';
 		pendingImage = null;
 
-		messages.push({ role: 'user', content: text, image });
+		const { text, removed } = redactPersonalData(typed);
+		messages.push({ role: 'user', content: text, image, note: redactionNotice(removed) || undefined });
 		const payload = messages.map((m, i) => toApiMessage(m, i === messages.length - 1));
 		messages.push({ role: 'assistant', content: '' });
 		const idx = messages.length - 1;
@@ -228,6 +281,14 @@
 					reason.trim() || "You have reached today's message limit. Please try again tomorrow.";
 				return;
 			}
+			if (res.status === 401) {
+				messages[idx].content = 'Your session has ended. Please sign in again to use the assistant.';
+				return;
+			}
+			if (res.status === 413) {
+				messages[idx].content = 'That message or photo is too large. Please send a smaller one.';
+				return;
+			}
 			if (!res.ok || !res.body) throw new Error('Bad response');
 
 			messages[idx].suggestionId = res.headers.get('x-suggestion-id');
@@ -240,8 +301,7 @@
 				messages[idx].content += decoder.decode(value, { stream: true });
 			}
 		} catch {
-			messages[idx].content =
-				'Sorry, something went wrong. Please try again or chat with us in WhatsApp.';
+			messages[idx].content = 'Sorry, something went wrong. Please try again in a moment.';
 		} finally {
 			loading = false;
 			await persistMessage('assistant', messages[idx].content);
@@ -352,6 +412,9 @@
 						{#if m.image}
 							<img class="chat-bubble-img" src={m.image} alt="Uploaded boiler part" />
 						{/if}
+						{#if m.note}
+							<span class="chat-note">{m.note}</span>
+						{/if}
 						{#each segments(normalize(m.content)) as seg}
 							{#if seg.type === 'link'}<a href={seg.href} onclick={() => (open = false)}
 									>{seg.text}</a
@@ -391,7 +454,21 @@
 						{/if}
 					</div>
 				{/each}
+
+				{#if showSuggestions}
+					<div class="chat-suggestions" aria-label="Suggested questions">
+						{#each suggestions as q}
+							<button type="button" class="chat-suggestion" onclick={() => askSuggestion(q)}>
+								<Sparkles size={13} />&nbsp;&nbsp;{q}
+							</button>
+						{/each}
+					</div>
+				{/if}
 			</div>
+
+			{#if uploadError}
+				<div class="chat-upload-error" role="alert">{uploadError}</div>
+			{/if}
 
 			{#if pendingImage}
 				<div class="chat-preview">
@@ -412,8 +489,16 @@
 					bind:value={input}
 					onkeydown={onKey}
 					disabled={loading}
+					maxlength={MAX_MESSAGE_CHARS}
+					autocomplete="off"
 				/>
-				<input type="file" accept="image/*" bind:this={fileInput} onchange={onFile} hidden />
+				<input
+					type="file"
+					accept={ALLOWED_IMAGE_TYPES.join(',')}
+					bind:this={fileInput}
+					onchange={onFile}
+					hidden
+				/>
 				<button
 					class="chat-img-btn"
 					onclick={() => fileInput?.click()}
@@ -476,7 +561,7 @@
 		position: absolute;
 		bottom: 4.5rem;
 		right: 0;
-		width: min(22rem, calc(90vw / var(--ui-zoom)));
+		width: min(22rem, 90vw);
 		height: 30rem;
 		display: flex;
 		flex-direction: column;
@@ -716,5 +801,50 @@
 			width: 92vw;
 			height: min(30rem, 70vh);
 		}
+	}
+
+	.chat-note {
+		display: block;
+		margin-bottom: 0.3rem;
+		font-size: 0.72rem;
+		opacity: 0.85;
+		font-style: italic;
+	}
+
+	.chat-suggestions {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 0.4rem;
+		margin-top: 0.15rem;
+	}
+
+	.chat-suggestion {
+		max-width: 85%;
+		padding: 0.4rem 0.7rem;
+		border: 1px solid var(--bme-dark-blue);
+		border-radius: 1rem;
+		background: transparent;
+		color: var(--bme-ink);
+		font: inherit;
+		font-size: 0.82rem;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color 0.15s ease;
+	}
+
+	.chat-suggestion:hover,
+	.chat-suggestion:focus-visible {
+		background-color: var(--bme-surface);
+		outline: none;
+		border-color: var(--bme-green);
+	}
+
+	.chat-upload-error {
+		padding: 0.45rem 0.9rem;
+		border-top: 1px solid var(--bme-border);
+		background-color: var(--bme-bg);
+		color: #e5484d;
+		font-size: 0.8rem;
 	}
 </style>

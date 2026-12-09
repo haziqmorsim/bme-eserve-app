@@ -3,9 +3,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 HUMAN_HANDOFF = (
-    "To reach our team, submit a request from your [Cart](/app/quotes) and add a note "
-    "describing what you need, or contact your Boilermech representative. Every request "
-    "is reviewed by the team during business hours."
+    "Please contact Boilermech at {contact} and our team will help you. To ask for a "
+    "quotation, add the parts to your [Cart](/app/quotes) and submit a request."
+)
+
+CONTACT_FALLBACK = "your Boilermech representative"
+
+OFF_TOPIC_ANSWER = (
+    "Sorry, I can only help with the BME e-Serve app: finding your way around it, your "
+    "boilers and their spare parts, and quotation requests. Is there anything about those I "
+    "can help with?"
 )
 
 @dataclass(frozen=True)
@@ -28,6 +35,7 @@ class Target:
     phrases: tuple[str, ...]
     subs: tuple[SubLink, ...] = field(default_factory=tuple)
     needs_boiler: str | None = None
+    how_without: tuple[tuple[str, str], ...] = field(default_factory=tuple)
     staff_only: bool = False
 
 TARGETS: tuple[Target, ...] = (
@@ -38,8 +46,15 @@ TARGETS: tuple[Target, ...] = (
         access="home",
         summary="Home lists your projects and the boilers assigned to you.",
         how=(
-            "Your projects and boilers are listed on the left. Choose a boiler to open it; "
-            "its Spare Parts tab (and Dashboard tab, if your account has one) appears on the right."
+            "Your projects are listed on the left. Choose a project to open its boiler; its "
+            "Spare Parts tab and Dashboard tab appear on the right."
+        ),
+        how_without=(
+            (
+                "dashboard",
+                "Your projects are listed on the left. Choose a project to open its boiler and "
+                "its Spare Parts tab.",
+            ),
         ),
         phrases=(
             "go to the home page",
@@ -69,7 +84,7 @@ TARGETS: tuple[Target, ...] = (
             "Open a boiler from Home and go to its **Spare Parts** tab. Click a section on the 3D "
             "Boiler Schematic, or pick it from the **Boiler sections** list (Panel / Instrument and "
             "Other components are only in the list), then choose a component and a part. The "
-            "breadcrumb at the top takes you back. You can also search by part number, name or "
+            "breadcrumb at the top takes you back. You can also search by part name or "
             "description. On a part, set the quantity with **-** / **+** and click **Add** to put "
             "it in your Cart."
         ),
@@ -78,7 +93,7 @@ TARGETS: tuple[Target, ...] = (
             "how do i search for a part",
             "show me the parts catalogue",
             "where is the parts list",
-            "how to look up a part number",
+            "how to look up a part",
             "browse spare parts",
             "find parts for my boiler",
             "where is the boiler schematic",
@@ -152,6 +167,16 @@ TARGETS: tuple[Target, ...] = (
             "to open it. On a part, switch between **3D view** and **Photo** above the picture; "
             "drag to rotate, scroll or pinch to zoom, and use the reset button to straighten it. "
             "Some parts only have a photo, so the 3D option isn't shown for them."
+        ),
+        how_without=(
+            (
+                "dashboard",
+                "The boiler's **Spare Parts** tab shows a 3D model of the boiler: drag to rotate, "
+                "right-drag to move it, scroll to zoom, and click a section to open it. On a part, "
+                "switch between **3D view** and **Photo** above the picture; drag to rotate, scroll "
+                "or pinch to zoom, and use the reset button to straighten it. Some parts only have "
+                "a photo, so the 3D option isn't shown for them.",
+            ),
         ),
         phrases=(
             "how do i rotate the boiler",
@@ -792,7 +817,7 @@ CUES: dict[str, tuple[str, ...]] = {
 SMALL_TALK: dict[str, str] = {
     "greeting": (
         "Hi! I can help you find your way around BME e-Serve, answer questions about how the "
-        "app works, and look up spare parts. What do you need?"
+        "app works, and find the right spare parts for your boiler. What do you need?"
     ),
     "thanks": "You're welcome! Anything else I can help with?",
     "goodbye": "Goodbye! Open the chat any time you need a hand.",
@@ -803,3 +828,39 @@ PRICING_ANSWER = (
     "quotation: add the parts to your [Cart](/app/quotes) and submit a request, and the team "
     "will reply with a confirmed quotation."
 )
+
+DOMAIN_TERMS = frozenset("""
+    app portal eserve e-serve boilermech bme account login log sign password profile
+    boiler boilers biomass steam pressure valve valves pump pumps motor motors fan fans burner
+    furnace grate fuel ash chimney stack economiser economizer feedwater water drum drums
+    tube tubes pipe pipes gauge gauges level switch sensor sensors transmitter thermocouple
+    temperature leak leaking leakage blowdown safety gasket seal seals bearing bearings
+    flange flanges nozzle blower conveyor feeder screw chain refractory insulation panel
+    instrument instruments controller plc alarm alarms trip tripped fault faulty broken
+    damaged worn crack cracked noise vibration overheating corrosion scale soot efficiency
+    maintenance service servicing repair replace replacement spare spares part parts
+    component components catalogue catalog schematic section sections inspection
+    quotation quote quotes request requests order orders cart basket price pricing stock
+    delivery lead invoice packing shipping excel pdf forecast demand record records
+    dashboard trend trends reading readings indicator indicators logsheet programme
+    analytics audit enquiry enquiries setting settings faq policy privacy notification
+    notifications theme dark light page tab menu sidebar button upload photo image picture
+    project projects history status reference attachment attachments note notes
+    deaerator softener chemical dosing condensate trap traps header superheater cyclone
+    multicyclone scrubber damper actuator
+    hour hours business office open close closed contact email e-mail phone call team staff
+    customer representative company manual document documents
+    respond response reply replies turnaround sla urgent approve approved reject rejected
+""".split())
+
+GENERIC_TERMS = frozenset("""
+    help need want know tell show make get use give find look see go come take put keep
+    like love good bad best new old big small way thing things time day today tomorrow
+    people person world life work working write explain describe list name number one two
+    three first last more less much many what why how where when which who can could would
+    night morning evening afternoon week month year
+    should please thanks thank hello hi okay ok yes no sure right left question answer
+    something anything everything nothing about from with without into
+    you your yours me my mine we our ours they them their it its this that these those
+    are is was were been being have has had does did doing done will shall may might must
+""".split())

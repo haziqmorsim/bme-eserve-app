@@ -279,6 +279,8 @@
 	<div class="design-head">
 		<h3>Boiler Schematic</h3>
 		<span class="legend">
+			Disclaimer: The 3D boiler view is based on the generic design of each boiler type, not the actual design.
+		<br>
 			Drag to rotate, right-drag to move, scroll to zoom. Click a section on the boiler or in the list to see its components and spare parts.
 		</span>
 	</div>
@@ -514,7 +516,7 @@
 
 	.design-head {
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: space-between;
 		gap: 6px 12px;
 		margin-bottom: 12px;
@@ -530,6 +532,7 @@
 	.design-head .legend {
 		font-size: 12px;
 		color: var(--bme-muted);
+		text-align: end;
 	}
 
 	.explorer {
@@ -1022,6 +1025,10 @@
 	@media (max-width: 560px) {
 		.design {
 			padding: 12px;
+		}
+
+		.design-head .legend {
+			text-align: left;
 		}
 
 		.explorer {

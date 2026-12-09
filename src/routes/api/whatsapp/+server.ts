@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import { env } from '$env/dynamic/private';
-import { generateReply,	SYSTEM_PROMPT_WHATSAPP,	type ChatMessage } from '$lib/server/assistant';
+import { generateReply, buildWhatsAppSystemPrompt, type ChatMessage } from '$lib/server/assistant';
 import { sendWhatsAppText, getSupabaseAdmin, downloadWhatsAppMedia } from '$lib/server/whatsapp';
 import { getPartsCatalogContext } from '$lib/server/catalog';
+import { getChatSettings } from '$lib/server/chat-settings';
+import { INJECTION_ANSWER, checkImage, isInjectionAttempt, sanitizeHistory } from '$lib/server/chat-guard';
+import { MAX_MESSAGE_CHARS, redactPersonalData } from '$lib/chat-safety';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = ({ url }) => {
@@ -40,10 +43,13 @@ export const POST: RequestHandler = async ({ request }) => {
 	const wamId = message.id as string;
 	const type = message.type as string;
 
+	const textBody = type === 'text' ? redactPersonalData(String(message.text?.body ?? '').slice(0, MAX_MESSAGE_CHARS)).text : '';
+	const imageCaption =
+		type === 'image' ? redactPersonalData(String(message.image?.caption ?? '').slice(0, MAX_MESSAGE_CHARS)).text.trim() : '';
+
 	let storedBody: string;
-	if (type === 'text') storedBody = message.text.body;
-	else if (type === 'image')
-		storedBody = message.image?.caption ? `[image] ${message.image.caption}` : '[image]';
+	if (type === 'text') storedBody = textBody;
+	else if (type === 'image') storedBody = imageCaption ? `[image] ${imageCaption}` : '[image]';
 	else storedBody = `[${type}]`;
 
 	const supabase = getSupabaseAdmin();
@@ -55,8 +61,18 @@ export const POST: RequestHandler = async ({ request }) => {
 
 	let currentContent: ChatMessage['content'];
 
+	const reply = async (text: string) => {
+		await sendWhatsAppText(from, text);
+		await supabase.from('whatsapp_messages').insert({ wa_id: from, role: 'assistant', body: text });
+		return new Response('ok', { status: 200 });
+	};
+
+	if (isInjectionAttempt(type === 'text' ? textBody : imageCaption)) {
+		return reply(INJECTION_ANSWER);
+	}
+
 	if (type === 'text') {
-		currentContent = message.text.body;
+		currentContent = textBody;
 	} else if (type === 'image') {
 		const media = await downloadWhatsAppMedia(message.image.id);
 		if (!media) {
@@ -68,9 +84,15 @@ export const POST: RequestHandler = async ({ request }) => {
 				.insert({ wa_id: from, role: 'assistant', body: err });
 			return new Response('ok', { status: 200 });
 		}
-		const caption = (message.image.caption ?? '').trim();
+		const imageBlock = {
+			type: 'image' as const,
+			source: { type: 'base64' as const, media_type: media.mediaType, data: media.data }
+		};
+		const imageProblem = checkImage(imageBlock);
+		if (imageProblem) return reply(imageProblem);
+		const caption = imageCaption;
 		currentContent = [
-			{ type: 'image', source: { type: 'base64', media_type: media.mediaType, data: media.data } },
+			imageBlock,
 			{
 				type: 'text',
 				text:
@@ -93,18 +115,17 @@ export const POST: RequestHandler = async ({ request }) => {
 		.order('created_at', { ascending: false })
 		.limit(20);
 
-	const history: ChatMessage[] = (rows ?? [])
+	const stored: ChatMessage[] = (rows ?? [])
 		.reverse()
 		.map((r) => ({ role: r.role as 'user' | 'assistant', content: r.body as string }));
-	if (history.length) history[history.length - 1].content = currentContent;
-	else history.push({ role: 'user', content: currentContent });
-	while (history.length && history[0].role !== 'user') history.shift();
+	if (stored.length) stored[stored.length - 1].content = currentContent;
+	else stored.push({ role: 'user', content: currentContent });
+	const history = sanitizeHistory(stored).messages as ChatMessage[];
+	if (!history.length) return new Response('ok', { status: 200 });
 
-	const system = SYSTEM_PROMPT_WHATSAPP + (await getPartsCatalogContext());
-	const reply = await generateReply(history, system);
+	const { contactEmail } = await getChatSettings();
+	const system = buildWhatsAppSystemPrompt(contactEmail) + (await getPartsCatalogContext());
+	const answer = await generateReply(history, system);
 
-	await sendWhatsAppText(from, reply);
-	await supabase.from('whatsapp_messages').insert({ wa_id: from, role: 'assistant', body: reply });
-
-	return new Response('ok', { status: 200 });
+	return reply(answer);
 };

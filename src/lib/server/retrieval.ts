@@ -64,15 +64,29 @@ export async function retrieveParts(query: string, limit = 8): Promise<Retrieved
     }
 }
 
-export function formatCandidates(parts: RetrievedPart[]): string {
+const PART_NUMBER_LIKE = /\b(?=[a-z0-9-]*\d[a-z0-9-]*\d[a-z0-9-]*\d)(?=[a-z0-9-]*[a-z])[a-z0-9-]{6,}\b/gi;
+
+export function stripPartNumbers(text: string | null | undefined): string {
+    return (text ?? '').replace(PART_NUMBER_LIKE, '').replace(/\s{2,}/g, ' ').replace(/^[\s\-,;:()]+|[\s\-,;:()]+$/g, '');
+}
+
+export function formatCandidates(parts: RetrievedPart[], opts: { partNumbers?: boolean } = {}): string {
     if (!parts.length) return '';
+    const withNumbers = opts.partNumbers ?? true;
     const lines = parts.map((p) => {
-        const desc = p.description ? ` - ${p.description}` : '';
-        return `- ${p.part_number} | ${p.name}${desc}`.slice(0, 220);
+        if (withNumbers) {
+            const desc = p.description ? ` - ${p.description}` : '';
+            return `- ${p.part_number} | ${p.name}${desc}`.slice(0, 220);
+        }
+        const desc = stripPartNumbers(p.description);
+        return `- ${p.name}${desc && desc.toLowerCase() !== p.name.toLowerCase() ? ` - ${desc}` : ''}`.slice(0, 220);
     });
+    const rule = withNumbers
+        ? 'suggest ONLY from the list'
+        : 'suggest ONLY from the list, by name; never show part numbers';
     return (
-        '\n\nMost relevant catalogue parts for this question ' + 
-        '(ranked by semantic similarity; suggest ONLY from the list):\n' + 
+        '\n\nMost relevant catalogue parts for this question ' +
+        `(ranked by semantic similarity; ${rule}):\n` +
         lines.join('\n')
     );
 }
