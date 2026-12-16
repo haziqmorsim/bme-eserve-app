@@ -62,9 +62,9 @@ export const PAGE_OPTIONS: Array<{ key: PageKey; label: string; href: string }> 
 
 const ALL_PAGES: PageKey[] = PAGE_OPTIONS.map((p) => p.key);
 
-export const BASE_PAGES: readonly PageKey[] = ['home', 'cart', 'history', 'profile'];
+export const BASE_PAGES: readonly PageKey[] = ['home', 'cart', 'history', 'profile', 'enquiries'];
 
-export const STAFF_ONLY_PAGES: readonly PageKey[] = ['requests', 'enquiries', 'analytics'];
+export const STAFF_ONLY_PAGES: readonly PageKey[] = ['requests', 'analytics'];
 
 export function defaultPages(role: string | null | undefined): PageKey[] {
     return isCustomerRole(role) ? [...BASE_PAGES] : [...ALL_PAGES];

@@ -137,7 +137,7 @@ const FALLBACK_PAGES: Array<{ key: string; line: string; subs?: string[] }> = [
     { key: 'history', line: '[History](/app/history): submitted requests with reference, status, parts and attachments; Request Again adds the parts back to the Cart.' },
     { key: 'profile', line: '[Profile](/app/profile): Edit Profile for name, company, e-mail, phone and address; Change Password.' },
     { key: 'requests', line: '[Requests](/app/requests): open customer quotation requests with SLA badges (staff).' },
-    { key: 'enquiries', line: '[Enquiries](/app/enquiries): general enquiries from the sign-in page, Unreplied and Replied tabs (staff).' },
+    { key: 'enquiries', line: '[Enquiries](/app/enquiries): staff see general enquiries from the sign-in page and customer enquiries, in Unreplied and Replied tabs. Customers see the enquiries they have submitted and can send a new one with Create Enquiry.' },
     {
         key: 'analytics',
         line: '[Analytics](/app/analytics): staff reporting pages.',

@@ -1,5 +1,8 @@
 <script lang="ts">
     import { invalidateAll, goto } from "$app/navigation";
+    import { page } from "$app/state";
+    import { tick, untrack } from "svelte";
+    import { flashCard } from "$lib/deeplink";
     import { addToast } from "$lib/stores/toast";
     import SearchFilter from "$lib/components/SearchFilter.svelte";
     import { emptyFilters, matches } from "$lib/filters";
@@ -31,6 +34,25 @@
         region: q.customer?.region,
         date: q.created_at
     })));
+
+    let handledFocus = '';
+    $effect(() => {
+        const search = page.url.search;
+        const id = page.url.searchParams.get('focus');
+        if (!id || search === handledFocus) return;
+        handledFocus = search;
+        untrack(() => void focusQuote(id));
+    });
+
+    async function focusQuote(id: string) {
+        if (!source.some((q: any) => q.id === id)) {
+            addToast('That request is no longer awaiting action.', 'info');
+            return;
+        }
+        filters = emptyFilters();
+        await tick();
+        await flashCard(id);
+    }
 
     function actorLabel(a: any): string {
         if (a.staff_name) return a.staff_name;
@@ -78,24 +100,6 @@
         if (state === 'failed') return ' The customer e-mail could not be sent.';
         return '';
     }
-
-    async function startReview(q: any) {
-        working = q.id;
-        const { data: resp, error } = await data.supabase.functions.invoke('approve-quote', {
-            body: { quote_id: q.id, action: 'acknowledge' }
-        });
-        working = null;
-
-        if (error || resp?.error) {
-            addToast(resp?.error ?? error?.message ?? 'Action could not be completed.', 'error');
-        } else if (resp?.already) {
-            addToast(`${q.reference} is already marked as in review.`);
-        } else {
-            addToast(`${q.reference} marked as in review.${notifyNote(resp?.notified)}`);
-        }
-
-        await invalidateAll();
-    }
 </script>
 
 <h1>Requests</h1>
@@ -108,7 +112,7 @@
     <div class="card empty">No requests match your filters.</div>
 {:else}
     {#each filtered as q (q.id)}
-        <div class="card quote">
+        <div class="card quote" data-focus-id={q.id}>
             <div class="qhead">
                 <div>
                     <strong class="reference">{q.reference}</strong>
@@ -118,7 +122,7 @@
                 <small>{when(q.created_at)}</small>
             </div>
 
-            <RequestTimeline createdAt={q.created_at} acknowledgedAt={q.acknowledged_at} />
+            <RequestTimeline createdAt={q.created_at} />
 
             <div class="customer">
                 {#if q.customer.company || q.customer.full_name}
@@ -204,11 +208,6 @@
             {/if}
 
             <div class="actions">
-                {#if !q.acknowledged_at}
-                    <button class="btn-ghost" disabled={!data.canClose || working === q.id} onclick={() => startReview(q)}>
-                        Start review
-                    </button>
-                {/if}
                 <button class="btn-primary" disabled={!data.canClose || working === q.id} onclick={() => close(q)}>
                     {working === q.id ? 'Processing...' : 'Close'}
                 </button>

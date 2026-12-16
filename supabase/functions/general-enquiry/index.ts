@@ -58,10 +58,14 @@ Deno.serve(async (req) => {
 	if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
 	try {
-		const { name, email, company, message } = await req.json();
+		const { name, email, company, subject, message } = await req.json();
 
 		if (!name?.trim() || !email?.trim() || !message?.trim()) {
 			return json(400, { error: 'Name, e-mail and message are required.' });
+		}
+		const cleanSubject = String(subject ?? '').trim();
+		if (cleanSubject.length > 150) {
+			return json(400, { error: 'The subject can be up to 150 characters.' });
 		}
 		if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
 			return json(400, { error: 'Please provide a valid e-mail address.' });
@@ -75,6 +79,7 @@ Deno.serve(async (req) => {
 			name: name.trim(),
 			email: email.trim(),
 			company: company?.trim() || null,
+			subject: cleanSubject || null,
 			message: message.trim()
 		});
 		if (insErr) return json(400, { error: insErr.message });
@@ -86,6 +91,7 @@ Deno.serve(async (req) => {
                 <tr><td valign="top"><strong>Name</strong></td><td>${esc(name)}</td></tr>
                 <tr><td valign="top"><strong>E-mail</strong></td><td>${esc(email)}</td></tr>
                 ${company?.trim() ? `<tr><td valign="top"><strong>Company</strong></td><td>${esc(company)}</td></tr>` : ''}
+                ${cleanSubject ? `<tr><td valign="top"><strong>Subject</strong></td><td>${esc(cleanSubject)}</td></tr>` : ''}
                 <tr><td valign="top"><strong>Message</strong></td><td style="white-space:pre-wrap">${esc(message)}</td></tr>
             </table>
             <p style="color:#6B7A63;font-size:13px;margin-top:24px">

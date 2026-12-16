@@ -51,7 +51,7 @@ export type BuiltScene = {
 type XY = { x: number; y: number };
 type Pt = [number, number, number];
 
-/** Round cyclone collector (fixed, water cooled and reciprocating grates). */
+/** Round collector with a cone (fixed, water cooled and reciprocating grates). */
 type CycloneCollector = {
     kind: 'cyclone';
     x: number;
@@ -62,10 +62,23 @@ type CycloneCollector = {
     hoodTop: number;
     /** bottom of the body, where the cone starts */
     yBody: number;
+    /** other frame beams across the body */
+    beams: number[];
     /** bottom of the cone */
     yCone: number;
     /** sideways offset of the cone outlet (the drawings pull it to the left) */
     coneShift: number;
+    /** x of the left and right frame columns */
+    frame: [number, number];
+    /** lowest frame beam; the bracing runs between it and yBody */
+    yBrace: number;
+    brace: 'x' | 'single';
+    /** the cyclone tubes drawn on the front of the body: cones (fixed) or rows of ovals (reciprocating) */
+    tubes: 'cones' | 'ovals';
+    tubeTop: number;
+    tubeBot: number;
+    /** top and bottom of the green rotary valve under the cone */
+    valve: [number, number];
     /** height of the gas inlet from the boiler, on the right of the body */
     inletY: number;
 };
@@ -80,133 +93,241 @@ type BoxCollector = {
     hoodTop: number;
     yBody: number;
     yCone: number;
-    /** intermediate frame beams on the body */
     beams: number[];
+    /** frame beam under the hopper */
+    yFoot: number;
+    frame: [number, number];
+    /** the row of cyclone tubes drawn on the front of the lower chamber */
+    tubeTop: number;
+    tubeBot: number;
+    /** inspection door on the hopper */
+    door: { y: number; w: number; h: number };
+    valve: [number, number];
     inletY: number;
 };
 
+/** Bank ash hopper: top and bottom edges (x), bottom height, and the outlet below it. */
+type Hopper = {
+    top: [number, number];
+    bot: [number, number];
+    yBot: number;
+    /** front-to-back size of the bottom opening */
+    dBot: number;
+    /** reciprocating: a round neck with a rounded end hangs below the hopper */
+    neck?: { r: number; y: number };
+    /** vibrating: a short outlet stub */
+    stub?: number;
+};
+
+type Fuel = {
+    x: number;
+    yTop: number;
+    /**
+     * box: green rotary feeder (fixed). funnel: green flared inlet (reciprocating).
+     * hopper: green feeder, ribbed hopper and cone (vibrating). yBot is where the red chute starts.
+     */
+    feeder: { kind: 'box' | 'funnel' | 'hopper'; yBot: number; w: number; yRib?: number };
+    /** radius of the red chute */
+    r: number;
+    /** the chute runs straight down to here, then angles down to the knee */
+    yBend: number;
+    knee: XY;
+    /** height where the spout enters the front wall */
+    yIn: number;
+};
+
+type GrateEnd =
+    | {
+          /** reciprocating: grate-end housing with cooling pipes, tank and drive motor */
+          kind: 'housing';
+          x1: number;
+          yTop: number;
+          tank: { x: number; yTop: number; r: number };
+          motor: { x: number; y: number; r: number };
+          /** pipes leave the front wall between y0 and y1, run out to x and down to y */
+          pipes: { y0: number; y1: number; x: number; y: number };
+      }
+    | {
+          /** vibrating: sloping plate over the ash chute, brick column, submerged ash conveyor inlet */
+          kind: 'chute';
+          plate: { y0: number; x1: number; y1: number };
+          column: [number, number];
+          conveyor: { x0: number; x1: number; yTop: number };
+          pipes: { y0: number; y1: number; x: number; y: number };
+      };
+
 type Layout = {
-    chimney: { x: number; h: number; r: number };
-    /** fixed grates: the ladder on the left of the chimney climbs to a platform at this height */
-    ladder?: number;
+    /** top: top of the stack (the cap sits on it); door.dx: door offset from the stack's centre */
+    chimney: { x: number; r: number; top: number; cap: { r: number; h: number }; base: { r: number; h: number }; door: { dx: number; y: number; w: number; h: number } };
+    /** fixed grates: the ladder on the left of the chimney climbs to a railed platform */
+    ladder?: { y: number; w: number; strut: number };
     idFan: { x: number; y: number; r: number };
     /** belt-driven motor beside the ID fan, seen end-on */
     idMotor: { x: number; y: number; r: number };
     /**
-     * ID fan outlet -> chimney: a straight piece of `straight` length leaves the fan scroll low
-     * on its left side (hFan tall), then a transition widens to the chimney (hStack tall).
-     * Both share the level bottom edge yLo.
+     * ID fan outlet -> chimney, all on the level bottom edge yLo: the fan's outlet (outLen long,
+     * hOut tall), a straight piece (straight long, hFan tall), then a transition that widens
+     * to the chimney (hStack tall).
      */
-    stackDuct: { yLo: number; hFan: number; hStack: number; straight: number };
+    stackDuct: { yLo: number; hOut: number; outLen: number; hFan: number; hStack: number; straight: number };
     /** duct from the collector outlet (left side of the collector) over and down into the ID fan */
-    fanDuct: { y: number; r: number };
+    fanDuct: { kind: 'round'; y: number; r: number } | { kind: 'square'; y: number; h: number; w: number; bands: number[] };
     collector: CycloneCollector | BoxCollector;
-    airLocks: XY[];
-    /** yBank: underside of the generating bank; yFurn: bottom of the furnace walls */
-    boiler: { x0: number; xMid: number; x1: number; yBank: number; yFurn: number; y1: number; depth: number };
+    /**
+     * yBank: underside of the generating bank; yTop: its roof. The furnace runs from yFurn up to
+     * a roof at y1 over xMid and y1R over the front wall (x1).
+     */
+    boiler: { x0: number; xMid: number; x1: number; yBank: number; yTop: number; y1: number; y1R: number; yFurn: number; depth: number };
+    /** brick walls drawn round the bottom of the furnace: [x0, x1, top] */
+    bricks?: { left?: [number, number, number]; front?: [number, number, number] };
+    /** roof lugs (the little T shapes on the furnace roof) */
+    lugs: number[];
     steamDrum: { x: number; y: number; r: number };
     waterDrum: { x: number; y: number; r: number };
     /**
-     * arrow: up from the drum, then along to a stop valve and the outlet arrow.
+     * elbow: up from the drum, then along to a stop valve (at x = valve).
      * header: an inverted U from the drum down onto a steam main running along the roof.
      */
-    steamOut: { kind: 'arrow'; up: number; run: number } | { kind: 'header'; up: number; run: number; headerY: number; headerEnd: number };
-    hoppers: { x: number; yTop: number; h: number; w: number }[];
+    steamOut: { kind: 'elbow'; up: number; run: number; valve: number } | { kind: 'header'; up: number; run: number; headerY: number; headerEnd: number };
+    hoppers: Hopper[];
+    /** columns under the bank */
+    legs: { x: number; w: number; top: number; grey?: boolean }[];
     /** top of the grate bars at its left (x0, y0) and right (x1, y1) ends */
     grate: { x0: number; y0: number; x1: number; y1: number };
     /** ash pits standing on the floor under the grate (h = height of their rim) */
     ashPits: { x: number; w: number; h: number }[];
     /** fixed grates: the furnace stands on a foundation with the ash pit sunk into it */
     sunkenPit?: { x0: number; x1: number; xb0: number; xb1: number; depth: number };
-    fuel: { x: number; yTop: number; yBend: number; yIn: number };
-    vgMotor?: XY;
-    hydraulic?: XY;
+    fuel: Fuel;
+    /** fixed grates: the blue water pipes on the front wall above the brickwork */
+    frontPipe?: { yTop: number; yBot: number; out: number };
+    vgMotor?: { x: number; y: number; r: number };
+    hydraulic?: { x: number; y: number; r: number; len: number };
     /** water pipes from the water drum down to the grate */
     feedPipes?: boolean;
     /** the equipment under the fuel supply, outside the front wall */
-    grateEnd?: 'housing' | 'chute';
+    grateEnd?: GrateEnd;
 };
 
+// fixed grate drawing: 48 px per unit
 const FIXED: Layout = {
-    chimney: { x: -14.2, h: 12.8, r: 0.84 },
-    ladder: 6.3,
-    idFan: { x: -10.05, y: 2.7, r: 1.3 },
-    idMotor: { x: -8.75, y: 0.5, r: 0.36 },
-    stackDuct: { yLo: 1.0, hFan: 1.3, hStack: 2.65, straight: 0.8 },
-    fanDuct: { y: 8.9, r: 0.62 },
-    collector: { kind: 'cyclone', x: -6.25, r: 1.05, yTop: 9.55, hoodTop: 10.6, yBody: 6.5, yCone: 2.5, coneShift: -0.55, inletY: 9.0 },
-    airLocks: [{ x: -6.8, y: 0.85 }, { x: -5.75, y: 0.85 }],
-    boiler: { x0: -5.0, xMid: -0.25, x1: 4.4, yBank: 2.3, yFurn: 0.65, y1: 11.3, depth: 5 },
-    steamDrum: { x: -2.55, y: 10.55, r: 0.9 },
-    waterDrum: { x: -2.55, y: 2.75, r: 0.72 },
-    steamOut: { kind: 'arrow', up: 1.25, run: 1.5 },
+    chimney: { x: -16.06, r: 0.9, top: 12.69, cap: { r: 1.02, h: 0.1 }, base: { r: 1.06, h: 0.15 }, door: { dx: 0, y: 1.12, w: 0.92, h: 1.25 } },
+    ladder: { y: 7.33, w: 1.33, strut: 6.4 },
+    idFan: { x: -11.31, y: 2.54, r: 1.31 },
+    idMotor: { x: -9.79, y: 0.62, r: 0.46 },
+    stackDuct: { yLo: 1.15, hOut: 1.56, outLen: 0.56, hFan: 1.88, hStack: 2.92, straight: 0.88 },
+    fanDuct: { kind: 'round', y: 9.9, r: 0.72 },
+    collector: {
+        kind: 'cyclone', x: -6.85, r: 1.29, yTop: 10.79, hoodTop: 12.21, yBody: 7.52, beams: [], yCone: 3.29, coneShift: -0.77,
+        frame: [-8.35, -5.44], yBrace: 4.33, brace: 'x', tubes: 'cones', tubeTop: 9.4, tubeBot: 7.75, valve: [3.15, 1.88], inletY: 10.0
+    },
+    boiler: { x0: -5.44, xMid: -0.04, x1: 5.02, yBank: 3.38, yTop: 12.29, y1: 12.96, y1R: 12.96, yFurn: 0.55, depth: 5 },
+    bricks: { left: [-0.62, 0.17, 3.17], front: [4.5, 5.33, 6.08] },
+    lugs: [-0.1, 1.94, 4.06],
+    steamDrum: { x: -2.71, y: 12.1, r: 1.0 },
+    waterDrum: { x: -2.71, y: 3.23, r: 0.81 },
+    steamOut: { kind: 'elbow', up: 1.5, run: 1.4, valve: -1.67 },
     hoppers: [
-        { x: -3.7, yTop: 2.3, h: 1.25, w: 1.5 },
-        { x: -1.45, yTop: 2.3, h: 1.25, w: 1.4 }
+        { top: [-5.17, -3.58], bot: [-4.17, -3.56], yBot: 1.12, dBot: 1.2 },
+        { top: [-1.86, -0.64], bot: [-1.86, -1.31], yBot: 1.12, dBot: 1.2 }
     ],
-    grate: { x0: -0.1, y0: 1.5, x1: 4.1, y1: 1.5 },
+    legs: [
+        { x: -5.31, w: 0.62, top: 2.79 },
+        { x: -2.71, w: 0.75, top: 2.44 },
+        { x: -0.79, w: 0.29, top: 2.79 }
+    ],
+    grate: { x0: 0.33, y0: 1.5, x1: 4.42, y1: 1.5 },
     ashPits: [],
-    sunkenPit: { x0: 0.2, x1: 3.85, xb0: 0.6, xb1: 2.4, depth: 0.55 },
-    fuel: { x: 5.75, yTop: 8.1, yBend: 4.5, yIn: 3.1 }
+    sunkenPit: { x0: 0.42, x1: 4.42, xb0: 0.85, xb1: 2.79, depth: 0.5 },
+    fuel: { x: 6.83, yTop: 9.69, feeder: { kind: 'box', yBot: 8.94, w: 0.92 }, r: 0.46, yBend: 5.25, knee: { x: 6.04, y: 3.58 }, yIn: 3.23 },
+    frontPipe: { yTop: 8.65, yBot: 6.42, out: 5.62 }
 };
 
 const LAYOUTS: Record<GrateType, Layout> = {
     fixed: FIXED,
     // same plant as the fixed grate; only the grate itself differs (water tubes under the bars)
     fixed_water_cooled: FIXED,
+    // reciprocating grate drawing: 57 px per unit
     reciprocating: {
-        chimney: { x: -14.35, h: 14.4, r: 0.99 },
-        idFan: { x: -9.6, y: 2.2, r: 1.4 },
-        idMotor: { x: -7.8, y: 0.4, r: 0.34 },
-        stackDuct: { yLo: 0.57, hFan: 1.75, hStack: 3.5, straight: 0.9 },
-        fanDuct: { y: 10.85, r: 0.7 },
-        collector: { kind: 'cyclone', x: -5.6, r: 1.05, yTop: 12.25, hoodTop: 13.5, yBody: 8.2, yCone: 4.9, coneShift: -0.3, inletY: 11.6 },
-        airLocks: [{ x: -6.3, y: 2.25 }, { x: -6.3, y: 1.3 }],
-        boiler: { x0: -4.4, xMid: -0.25, x1: 4.0, yBank: 5.2, yFurn: 0.8, y1: 13.4, depth: 5 },
-        steamDrum: { x: -2.3, y: 13.45, r: 0.68 },
-        waterDrum: { x: -2.3, y: 5.4, r: 0.57 },
-        steamOut: { kind: 'header', up: 0.85, run: 1.35, headerY: 14.15, headerEnd: 0.8 },
+        chimney: { x: -13.89, r: 0.88, top: 14.04, cap: { r: 0.96, h: 0.19 }, base: { r: 1.32, h: 0.25 }, door: { dx: -0.23, y: 1.11, w: 0.98, h: 1.16 } },
+        idFan: { x: -9.25, y: 2.05, r: 1.4 },
+        idMotor: { x: -7.46, y: 0.32, r: 0.32 },
+        stackDuct: { yLo: 0.25, hOut: 1.84, outLen: 0.42, hFan: 1.95, hStack: 3.7, straight: 0.93 },
+        fanDuct: { kind: 'round', y: 10.82, r: 0.62 },
+        collector: {
+            kind: 'cyclone', x: -5.3, r: 1.05, yTop: 12.0, hoodTop: 13.16, yBody: 7.89, beams: [8.84], yCone: 4.68, coneShift: -0.4,
+            frame: [-6.49, -4.16], yBrace: 4.82, brace: 'single', tubes: 'ovals', tubeTop: 10.53, tubeBot: 9.0, valve: [4.47, 3.3], inletY: 11.2
+        },
+        boiler: { x0: -4.18, xMid: 0.09, x1: 4.07, yBank: 5.05, yTop: 13.16, y1: 13.42, y1R: 12.93, yFurn: 0.74, depth: 5 },
+        lugs: [],
+        steamDrum: { x: -2.16, y: 13.23, r: 0.67 },
+        waterDrum: { x: -2.16, y: 5.19, r: 0.54 },
+        steamOut: { kind: 'header', up: 0.7, run: 1.42, headerY: 13.96, headerEnd: 1.05 },
         hoppers: [
-            { x: -3.42, yTop: 5.2, h: 1.3, w: 1.2 },
-            { x: -1.15, yTop: 5.2, h: 1.3, w: 1.2 }
+            { top: [-3.84, -2.74], bot: [-3.44, -2.96], yBot: 4.11, dBot: 0.48, neck: { r: 0.17, y: 3.19 } },
+            { top: [-1.58, -0.21], bot: [-1.21, -0.74], yBot: 4.11, dBot: 0.48, neck: { r: 0.17, y: 3.19 } }
         ],
-        grate: { x0: -0.15, y0: 2.25, x1: 3.85, y1: 1.3 },
+        legs: [
+            { x: -3.98, w: 0.42, top: 4.51, grey: true },
+            { x: -2.19, w: 0.35, top: 4.6, grey: true }
+        ],
+        grate: { x0: -0.25, y0: 2.09, x1: 3.92, y1: 1.2 },
         ashPits: [
-            { x: 0.34, w: 1.28, h: 0.72 },
-            { x: 1.79, w: 1.28, h: 0.72 },
-            { x: 3.26, w: 1.28, h: 0.72 }
+            { x: 0.44, w: 1.28, h: 0.67 },
+            { x: 1.84, w: 1.28, h: 0.67 },
+            { x: 3.26, w: 1.28, h: 0.67 }
         ],
-        fuel: { x: 5.5, yTop: 9.2, yBend: 5.3, yIn: 4.3 },
-        hydraulic: { x: -1.4, y: 1.15 },
+        fuel: { x: 5.46, yTop: 8.7, feeder: { kind: 'funnel', yBot: 8.16, w: 0.88 }, r: 0.33, yBend: 6.14, knee: { x: 4.82, y: 4.88 }, yIn: 4.25 },
+        hydraulic: { x: -1.12, y: 1.11, r: 0.37, len: 1.56 },
         feedPipes: true,
-        grateEnd: 'housing'
+        grateEnd: {
+            kind: 'housing', x1: 5.16, yTop: 2.63,
+            tank: { x: 5.19, yTop: 1.47, r: 0.24 },
+            motor: { x: 4.54, y: 0.33, r: 0.3 },
+            pipes: { y0: 4.11, y1: 3.16, x: 5.96, y: 2.09 }
+        }
     },
+    // vibrating grate drawing: 50 px per unit
     vibrating: {
-        chimney: { x: -15.1, h: 14.6, r: 1.0 },
-        idFan: { x: -10.35, y: 2.35, r: 1.58 },
-        idMotor: { x: -7.75, y: 0.5, r: 0.3 },
-        stackDuct: { yLo: 0.28, hFan: 2.9, hStack: 4.0, straight: 0.8 },
-        fanDuct: { y: 7.4, r: 0.8 },
-        collector: { kind: 'box', x: -4.45, w: 3.0, d: 3.2, yTop: 13.1, hoodTop: 14.2, yBody: 4.85, yCone: 2.6, beams: [10.5, 7.87], inletY: 11.5 },
-        airLocks: [{ x: -5.1, y: 1.15 }, { x: -5.1, y: 0.4 }],
-        boiler: { x0: -2.9, xMid: 1.35, x1: 6.5, yBank: 4.85, yFurn: 0.85, y1: 14.2, depth: 5 },
-        steamDrum: { x: -0.8, y: 14.6, r: 0.75 },
-        waterDrum: { x: -0.8, y: 5.4, r: 0.55 },
-        steamOut: { kind: 'arrow', up: 0.45, run: 1.0 },
+        chimney: { x: -15.86, r: 1.0, top: 14.78, cap: { r: 1.08, h: 0.18 }, base: { r: 1.26, h: 0.24 }, door: { dx: -0.24, y: 1.14, w: 0.92, h: 1.08 } },
+        idFan: { x: -11.46, y: 2.24, r: 1.44 },
+        idMotor: { x: -8.68, y: 0.6, r: 0.3 },
+        stackDuct: { yLo: 0.24, hOut: 2.0, outLen: 0.26, hFan: 3.18, hStack: 4.04, straight: 0.96 },
+        fanDuct: { kind: 'square', y: 7.18, h: 1.54, w: 2.0, bands: [6.14, 4.5] },
+        collector: {
+            kind: 'box', x: -5.36, w: 2.78, d: 3.0, yTop: 12.82, hoodTop: 14.0, yBody: 4.74, yCone: 2.44, beams: [10.3, 8.3, 7.7],
+            yFoot: 2.0, frame: [-6.86, -3.86], tubeTop: 6.9, tubeBot: 5.56, door: { y: 3.18, w: 0.74, h: 0.62 }, valve: [2.44, 2.08], inletY: 11.4
+        },
+        boiler: { x0: -3.9, xMid: 0.0, x1: 5.18, yBank: 4.78, yTop: 13.92, y1: 14.38, y1R: 14.38, yFurn: 0.98, depth: 5 },
+        lugs: [2.72],
+        steamDrum: { x: -2.0, y: 13.9, r: 0.7 },
+        waterDrum: { x: -2.0, y: 5.18, r: 0.52 },
+        steamOut: { kind: 'elbow', up: 0.68, run: 1.0, valve: -1.25 },
         hoppers: [
-            { x: -1.8, yTop: 4.85, h: 1.0, w: 1.25 },
-            { x: 0.2, yTop: 4.85, h: 1.0, w: 1.25 }
+            { top: [-3.44, -2.42], bot: [-3.08, -2.78], yBot: 3.92, dBot: 0.3, stub: 0.3 },
+            { top: [-1.48, -0.34], bot: [-1.06, -0.76], yBot: 3.92, dBot: 0.3, stub: 0.3 }
         ],
-        grate: { x0: 0.2, y0: 2.9, x1: 6.35, y1: 1.8 },
+        legs: [
+            { x: -3.82, w: 0.28, top: 4.6 },
+            { x: -2.04, w: 0.28, top: 4.6 },
+            { x: -1.58, w: 0.22, top: 4.6 }
+        ],
+        grate: { x0: -0.9, y0: 2.66, x1: 5.62, y1: 2.22 },
         ashPits: [
-            { x: 1.7, w: 1.75, h: 0.75 },
-            { x: 3.7, w: 1.65, h: 0.75 },
-            { x: 5.5, w: 1.45, h: 0.75 }
+            { x: 0.62, w: 1.26, h: 0.9 },
+            { x: 2.22, w: 1.34, h: 0.9 },
+            { x: 4.04, w: 1.26, h: 0.9 }
         ],
-        fuel: { x: 7.8, yTop: 10.6, yBend: 7.0, yIn: 4.9 },
-        vgMotor: { x: -0.2, y: 1.55 },
+        fuel: { x: 6.58, yTop: 10.74, feeder: { kind: 'hopper', yBot: 8.16, w: 0.88, yRib: 9.92 }, r: 0.44, yBend: 5.98, knee: { x: 5.82, y: 5.18 }, yIn: 4.38 },
+        vgMotor: { x: -1.22, y: 1.64, r: 0.3 },
         feedPipes: true,
-        grateEnd: 'chute'
+        grateEnd: {
+            kind: 'chute',
+            plate: { y0: 3.34, x1: 6.5, y1: 2.9 },
+            column: [6.36, 6.8],
+            conveyor: { x0: 5.62, x1: 6.5, yTop: 1.12 },
+            pipes: { y0: 4.52, y1: 3.48, x: 6.88, y: 2.68 }
+        }
     }
 };
 
@@ -371,6 +492,17 @@ function prism(points: [number, number][], depth: number, mat: THREE.Material): 
     const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
     geo.translate(0, 0, -depth / 2);
     return mesh(geo, mat);
+}
+
+/** Open-ended four-sided hopper between a top and a bottom rectangle, each [x0, x1, y, depth] (centred on z = 0). */
+function frustum(top: [number, number, number, number], bot: [number, number, number, number], mat: THREE.Material): THREE.Mesh {
+    const ring = ([x0, x1, y, d]: [number, number, number, number]) => [
+        new THREE.Vector3(x0, y, -d / 2),
+        new THREE.Vector3(x1, y, -d / 2),
+        new THREE.Vector3(x1, y, d / 2),
+        new THREE.Vector3(x0, y, d / 2)
+    ];
+    return shell([ring(top), ring(bot)], mat);
 }
 
 function canvasTexture(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
@@ -604,6 +736,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     const pickables: THREE.Mesh[] = [];
     const disposables: { dispose: () => void }[] = [];
     const tickers: ((t: number, dt: number) => void)[] = [];
+    /** details drawn on the outside of a wall: shown with See-through off, hidden with it on */
+    const wallArt: THREE.Object3D[] = [];
 
     function unit(id: string, section: string | null, focus = true): THREE.Group {
         const g = new THREE.Group();
@@ -614,7 +748,6 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         units.set(id, { id, section, object: g, focus });
         return g;
     }
-
 
     function label(text: string, unitId: string, x: number, y: number, z = 0, opt: boolean | { small?: boolean; lift?: number; primary?: boolean; below?: boolean } = false) {
         const u = units.get(unitId);
@@ -641,59 +774,66 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     const grateY = (x: number) => gr.y0 + (Math.max(gr.x0, Math.min(gr.x1, x)) - gr.x0) * gSlope;
     const gyTop = Math.max(gr.y0, gr.y1);
     const gyLow = Math.min(gr.y0, gr.y1);
+    /** height of the furnace roof at x (the reciprocating roof falls towards the front) */
+    const roofY = (x: number) => B.y1 + ((Math.max(B.xMid, Math.min(B.x1, x)) - B.xMid) * (B.y1R - B.y1)) / (B.x1 - B.xMid);
+    const roofLow = Math.min(B.y1, B.y1R);
     const sd = L.steamDrum;
     const wd = L.waterDrum;
     const col = L.collector;
     const SD = L.stackDuct;
+    const ch = L.chimney;
     const isFixed = type === 'fixed' || type === 'fixed_water_cooled';
+    /** outside face of the furnace front, where the fuel spout and the grate-end equipment meet it */
+    const frontFace = L.bricks?.front ? L.bricks.front[1] : B.x1 + 0.15;
+    /** inside face of the furnace front at grate level */
+    const frontIn = L.bricks?.front ? L.bricks.front[0] : B.x1 - 0.15;
 
     // ---------------------------------------------------------------- chimney
     {
         // the stack belongs to the Fan & Pump section (the ID fan discharges into it)
         const g = unit('chimney', 'fan_pump', false);
-        const ch = L.chimney;
         const steel = std(C.steel, { metalness: 0.55, roughness: 0.4 });
-        g.add(at(cylY(ch.r * 1.35, 0.35, std(C.steelDark)), ch.x, 0));
-        g.add(at(cylY(ch.r, ch.h, steel, 36), ch.x, 0.35));
-        // band rings like the drawing
-        for (const f of [0.35, 0.7]) {
-            const ring = mesh(new THREE.TorusGeometry(ch.r * 1.01, 0.05, 8, 40), std(C.steelDark));
-            ring.rotation.x = Math.PI / 2;
-            g.add(at(ring, ch.x, 0.35 + ch.h * f));
-        }
-        const lip = mesh(new THREE.TorusGeometry(ch.r * 1.05, 0.09, 10, 40), std(C.steelDark));
-        lip.rotation.x = Math.PI / 2;
-        g.add(at(lip, ch.x, 0.35 + ch.h));
-        // access door at the foot
-        g.add(at(box(0.5, 0.8, 0.08, std(C.steelDark)), ch.x, 1.2, ch.r * 0.98));
+        const dark = std(C.steelDark);
+        g.add(at(cylY(ch.base.r, ch.base.h, dark, 40), ch.x, 0));
+        g.add(at(cylY(ch.r * 1.04, 0.12, dark, 40), ch.x, ch.base.h));
+        g.add(at(cylY(ch.r, ch.top - ch.base.h, steel, 40), ch.x, ch.base.h));
+        // flat cap ring on the top, like the drawing
+        g.add(at(cylY(ch.cap.r, ch.cap.h, dark, 40), ch.x, ch.top - ch.cap.h));
+        // cleaning door at the foot (a framed panel with a handle)
+        const dr = ch.door;
+        const zd = Math.sqrt(Math.max(0, ch.r * ch.r - dr.dx * dr.dx));
+        g.add(at(box(dr.w, dr.h, 0.1, dark), ch.x + dr.dx, dr.y, zd));
+        g.add(at(box(dr.w * 0.82, dr.h * 0.82, 0.04, steel), ch.x + dr.dx, dr.y, zd + 0.06));
+        g.add(at(box(0.08, dr.h * 0.3, 0.06, dark), ch.x + dr.dx, dr.y - dr.h * 0.1, zd + 0.1));
         // fixed grates: a ladder up the left of the stack to a railed platform, as in the drawing
         if (L.ladder) {
             const red = std(C.frame);
-            const top = L.ladder;
+            const top = L.ladder.y;
+            const pw = L.ladder.w;
             const xs = ch.x - ch.r; // the stack's left face
-            const r1 = xs - 0.15;
-            const r2 = xs - 0.45;
-            for (const x of [r1, r2]) g.add(at(box(0.06, top + 0.95, 0.06, red), x, (top + 0.95) / 2));
-            for (let y = 0.35; y < top - 0.1; y += 0.35) g.add(at(box(0.3, 0.04, 0.04, red), (r1 + r2) / 2, y));
-            for (let y = 1.5; y < top; y += 2.2) g.add(at(box(0.2, 0.05, 0.05, red), xs - 0.08, y));
-            const pw = 1.15;
+            const r1 = xs - 0.05;
+            const r2 = xs - 0.42;
+            for (const x of [r1, r2]) g.add(at(box(0.06, top + 0.05, 0.06, red), x, (top + 0.05) / 2));
+            for (let y = 0.42; y < top - 0.1; y += 0.42) g.add(at(box(0.37, 0.05, 0.05, red), (r1 + r2) / 2, y));
             const pd = 1.5;
-            g.add(at(box(pw, 0.08, pd, red), xs - pw / 2, top));
-            const rail = top + 0.9;
+            g.add(at(box(pw, 0.1, pd, red), xs - pw / 2, top));
+            // railing round the platform: top rail, mid rail, close-set posts
+            const rail = top + 1.0;
             for (const z of [-pd / 2, pd / 2]) {
-                g.add(at(box(pw, 0.05, 0.05, red), xs - pw / 2, rail, z));
-                g.add(at(box(pw, 0.04, 0.04, red), xs - pw / 2, top + 0.45, z));
-                for (let i = 0; i <= 5; i++) g.add(at(box(0.04, 0.9, 0.04, red), xs - (i * pw) / 5, top + 0.45, z));
+                g.add(at(box(pw, 0.06, 0.06, red), xs - pw / 2, rail, z));
+                g.add(at(box(pw, 0.04, 0.04, red), xs - pw / 2, top + 0.5, z));
+                for (let i = 0; i <= 5; i++) g.add(at(box(0.05, 1.0, 0.05, red), xs - (i * pw) / 5, top + 0.5, z));
             }
-            g.add(at(box(0.05, 0.05, pd, red), xs - pw, rail));
-            g.add(at(box(0.04, 0.04, pd, red), xs - pw, top + 0.45));
-            for (let i = 1; i < 6; i++) g.add(at(box(0.04, 0.9, 0.04, red), xs - pw, top + 0.45, -pd / 2 + (i * pd) / 6));
-            // diagonal struts from the stack up to the outer edge of the platform
-            const sLen = Math.hypot(pw, 1.2);
+            g.add(at(box(0.06, 0.06, pd, red), xs - pw, rail));
+            g.add(at(box(0.04, 0.04, pd, red), xs - pw, top + 0.5));
+            for (let i = 1; i < 6; i++) g.add(at(box(0.05, 1.0, 0.05, red), xs - pw, top + 0.5, -pd / 2 + (i * pd) / 6));
+            // struts from the outer edge of the platform down to the stack
+            const dy = top - L.ladder.strut;
+            const sLen = Math.hypot(pw, dy);
             for (const z of [-pd / 2 + 0.08, pd / 2 - 0.08]) {
-                const s = box(0.06, sLen, 0.06, red);
-                s.rotation.z = Math.atan2(pw, 1.2);
-                g.add(at(s, xs - pw / 2, top - 0.6, z));
+                const s = box(0.07, sLen, 0.07, red);
+                s.rotation.z = Math.atan2(pw, dy);
+                g.add(at(s, xs - pw / 2, (top + L.ladder.strut) / 2, z));
             }
         }
     }
@@ -701,41 +841,44 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     // ------------------------------------------------- induced draught fan
     const fanImpellers: THREE.Object3D[] = [];
     const fanDepth = L.idFan.r * 0.9;
-    /** left face of the fan's scroll outlet, where the chimney duct starts */
-    const outFace = L.idFan.x - L.idFan.r - 0.3;
+    /** left face of the fan's outlet, where the chimney duct starts */
+    const outFace = L.idFan.x - L.idFan.r - SD.outLen;
+    const fanTop = L.idFan.y + L.idFan.r;
 
     function centrifugalFan(parent: THREE.Group, x: number, y: number, r: number, depth: number) {
         const green = std(C.green, { metalness: 0.2, roughness: 0.45 });
         const greenD = std(C.greenDark, { metalness: 0.2, roughness: 0.5 });
-        parent.add(at(cylZ(r, depth, green, 40), x, y));
-        // scroll outlet: leaves the housing to the left, low down, square to the chimney duct
+        parent.add(at(cylZ(r, depth, green, 48), x, y));
+        // outlet: leaves the scroll to the left at the bottom, square to the chimney duct
         const ox1 = x - r * 0.25;
-        parent.add(at(box(ox1 - outFace, SD.hFan, depth * 0.9, green), (outFace + ox1) / 2, SD.yLo + SD.hFan / 2));
-        parent.add(at(box(0.08, SD.hFan + 0.16, depth * 0.9 + 0.16, greenD), outFace + 0.04, SD.yLo + SD.hFan / 2));
+        parent.add(at(box(ox1 - outFace, SD.hOut, depth * 0.9, green), (outFace + ox1) / 2, SD.yLo + SD.hOut / 2));
+        parent.add(at(box(0.08, SD.hOut + 0.14, depth * 0.9 + 0.14, greenD), outFace + 0.04, SD.yLo + SD.hOut / 2));
         // inlet ring + eye
-        const ring = mesh(new THREE.TorusGeometry(r * 0.68, r * 0.07, 10, 40), greenD);
+        const ring = mesh(new THREE.TorusGeometry(r * 0.66, r * 0.07, 10, 40), greenD);
         parent.add(at(ring, x, y, depth / 2 + 0.02));
-        const eye = mesh(new THREE.CircleGeometry(r * 0.66, 40), std('#1b2b14', { roughness: 0.9 }));
+        const eye = mesh(new THREE.CircleGeometry(r * 0.64, 40), std('#1b2b14', { roughness: 0.9 }));
         parent.add(at(eye, x, y, depth / 2 + 0.015));
-        // impeller (rotates)
+        // impeller (rotates): four broad blades like the drawing
         const imp = new THREE.Group();
         const bladeMat = std('#9bdc6a', { metalness: 0.3 });
-        for (let i = 0; i < 5; i++) {
-            const blade = box(r * 0.5, r * 0.14, 0.05, bladeMat);
-            blade.position.x = r * 0.3;
+        for (let i = 0; i < 4; i++) {
+            const blade = new THREE.Shape();
+            blade.moveTo(0, -r * 0.08);
+            blade.quadraticCurveTo(r * 0.3, -r * 0.24, r * 0.56, -r * 0.1);
+            blade.quadraticCurveTo(r * 0.42, r * 0.12, 0, r * 0.08);
+            const bm = mesh(new THREE.ExtrudeGeometry(blade, { depth: 0.05, bevelEnabled: false }), bladeMat);
             const holder = new THREE.Group();
-            holder.rotation.z = (i / 5) * Math.PI * 2;
-            blade.rotation.z = 0.5;
-            holder.add(blade);
+            holder.rotation.z = (i / 4) * Math.PI * 2;
+            holder.add(bm);
             imp.add(holder);
         }
-        imp.add(cylZ(r * 0.12, 0.12, greenD));
-        parent.add(at(imp, x, y, depth / 2 + 0.06));
+        imp.add(cylZ(r * 0.14, 0.12, greenD));
+        parent.add(at(imp, x, y, depth / 2 + 0.04));
         fanImpellers.push(imp);
         // collar on top where the duct from the collector comes down
-        parent.add(at(cylY(L.fanDuct.r * 1.12, 0.22, greenD, 28), x, y + r - 0.12));
+        if (L.fanDuct.kind === 'round') parent.add(at(cylY(L.fanDuct.r * 1.12, 0.22, greenD, 28), x, y + r - 0.12));
         // pedestal under the housing
-        const pTop = y - r * 0.6;
+        const pTop = y - r * 0.5;
         parent.add(at(box(r * 1.5, pTop, depth * 1.15, std(C.steelDark)), x + r * 0.15, pTop / 2));
     }
 
@@ -750,14 +893,6 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         const foot = prism([[x - r * 1.35, 0], [x + r * 1.35, 0], [x + r * 0.55, y], [x - r * 0.55, y]], len * 0.8, green);
         parent.add(at(foot, 0, 0, zFront - len / 2));
         parent.add(at(box(r * 3.0, 0.08, len, std(C.steelDark)), x, 0.04, zFront - len / 2));
-    }
-
-    function motor(parent: THREE.Group, x: number, y: number, len = 1.0, r = 0.32) {
-        const green = std(C.green, { metalness: 0.25, roughness: 0.45 });
-        parent.add(at(cylX(r, len, green), x, y));
-        for (let i = 0; i < 6; i++) parent.add(at(cylX(r * 1.06, 0.04, std(C.greenDark)), x - len / 2 + 0.15 + i * (len - 0.3) / 5, y));
-        parent.add(at(box(len * 1.1, 0.14, r * 2.2, std(C.steelDark)), x, y - r - 0.07));
-        parent.add(at(cylZ(r * 0.55, 0.1, std(C.greenDark)), x, y, r + 0.05));
     }
 
     {
@@ -802,32 +937,50 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     {
         const g = unit('ducts', null);
         const dark = std(C.steelDark);
-        const fanTop = L.idFan.y + L.idFan.r;
         const fd = L.fanDuct;
-        // collector outlet (left side, near the top) -> across and down into the ID fan
-        g.add(pipe([
-            [colLeft + 0.15, fd.y, 0],
-            [L.idFan.x, fd.y, 0],
-            [L.idFan.x, fanTop - 0.1, 0]
-        ], fd.r, ductMat, 1.1));
-        g.add(at(cylX(fd.r * 1.15, 0.12, dark), colLeft - 0.06, fd.y));
-        g.add(at(cylY(fd.r * 1.06, 0.1, dark, 28), L.idFan.x, fanTop + 0.7));
+        if (fd.kind === 'round') {
+            // collector outlet (left side, near the top) -> across and down into the ID fan
+            g.add(pipe([
+                [colLeft + 0.15, fd.y, 0],
+                [L.idFan.x, fd.y, 0],
+                [L.idFan.x, fanTop - 0.1, 0]
+            ], fd.r, ductMat, fd.r * 1.6));
+            g.add(at(cylX(fd.r * 1.15, 0.12, dark), colLeft - 0.06, fd.y));
+            g.add(at(cylX(fd.r * 1.08, 0.1, dark), L.idFan.x + fd.r * 2.4, fd.y));
+            for (const y of [fanTop + 0.7, fd.y - fd.r * 2.6]) g.add(at(cylY(fd.r * 1.06, 0.1, dark, 28), L.idFan.x, y));
+        } else {
+            // square duct with a mitred elbow, as on the vibrating grate drawing
+            const x0 = L.idFan.x - fd.w / 2;
+            const x1 = L.idFan.x + fd.w / 2;
+            const yT = fd.y + fd.h / 2;
+            const yB = fd.y - fd.h / 2;
+            const c = fd.w / 2;
+            const dep = fanDepth;
+            g.add(prism([[x0, fanTop - 0.15], [x1, fanTop - 0.15], [x1, yB], [colLeft + 0.1, yB], [colLeft + 0.1, yT], [x0 + c, yT], [x0, yT - c]], dep, ductMat));
+            for (const y of fd.bands) g.add(at(box(fd.w + 0.1, 0.08, dep + 0.1, dark), L.idFan.x, y));
+            g.add(at(box(0.1, fd.h + 0.14, dep + 0.14, dark), colLeft - 0.05, fd.y));
+            g.add(at(box(0.1, fd.h + 0.1, dep + 0.1, dark), colLeft - 1.1, fd.y));
+            // collar onto the fan scroll
+            g.add(at(box(fd.w + 0.14, 0.14, dep + 0.14, dark), L.idFan.x, fanTop - 0.1));
+        }
         // ID fan outlet -> chimney: a straight piece with a damper, then a transition widening to the stack
         const xs = outFace - SD.straight;
-        const xc = L.chimney.x + L.chimney.r * 0.6;
+        const xc = ch.x + ch.r * 0.6;
         const dFan = fanDepth * 0.9;
-        const dStack = Math.min(L.chimney.r * 1.5, dFan * 1.4);
+        const dStack = Math.min(ch.r * 1.5, dFan * 1.4);
         g.add(at(box(SD.straight, SD.hFan, dFan, ductMat), outFace - SD.straight / 2, yFanOut));
         g.add(loft([xs, yFanOut, SD.hFan, dFan], [xc, yStackIn, SD.hStack, dStack], ductMat));
-        for (const x of [outFace - 0.04, xs]) g.add(at(box(0.07, SD.hFan + 0.14, dFan + 0.14, dark), x, yFanOut));
-        g.add(at(box(0.08, SD.hStack + 0.16, dStack + 0.16, dark), L.chimney.x + L.chimney.r * 0.92, yStackIn));
+        g.add(at(box(0.07, SD.hFan + 0.14, dFan + 0.14, dark), xs, yFanOut));
+        g.add(at(box(0.08, SD.hStack + 0.16, dStack + 0.16, dark), ch.x + ch.r * 0.96, yStackIn));
         g.add(at(cylZ(0.08, dFan + 0.3, dark), outFace - SD.straight / 2, yFanOut));
         g.add(at(cylZ(0.13, 0.06, dark), outFace - SD.straight / 2, yFanOut, dFan / 2 + 0.15));
         // boiler outlet -> collector inlet on its right side
-        g.add(pipe([
-            [B.x0 + 0.1, col.inletY, 0],
-            [colRight - 0.15, col.inletY, 0]
-        ], 0.42, ductMat));
+        if (B.x0 - colRight > 0.05) {
+            g.add(pipe([
+                [B.x0 + 0.1, col.inletY, 0],
+                [colRight - 0.15, col.inletY, 0]
+            ], 0.42, ductMat));
+        }
     }
 
     // ------------------------------------------------------ dust collector
@@ -835,59 +988,78 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     const coneOut = new THREE.Vector3();
     /** multicyclone tubes of the box collector (for the flows) */
     const boxTubes: Pt[] = [];
-    /** chutes from the collector outlet to each air lock */
-    const lockPaths: Pt[][] = [];
     {
         const g = unit('dust_collector', 'dust_collector');
         const grey = std('#b7bdc4', { metalness: 0.55, roughness: 0.4 });
         const dark = std(C.steelDark);
-        const tube = std('#e9edf1', { metalness: 0.5 });
+        // the cyclone tubes are drawn on the outside of the collector wall (hidden with See-through on)
+        const art = std('#5d6670', { metalness: 0.4, roughness: 0.5 });
         const frame = std(C.frame, { metalness: 0.2, roughness: 0.6 });
         const struct = unit('collector_frame', null);
+        const [fx0, fx1] = col.frame;
+        const fcx = (fx0 + fx1) / 2;
+        const fw = fx1 - fx0;
         let ox = col.x;
         if (col.kind === 'cyclone') {
             const bodyH = col.yTop - col.yBody;
-            g.add(at(cylY(col.r, bodyH, grey, 36), col.x, col.yBody));
-            g.add(at(cylY(col.r * 1.04, 0.14, dark), col.x, col.yTop - 0.07));
+            g.add(at(cylY(col.r, bodyH, grey, 40), col.x, col.yBody));
+            for (const y of [col.yTop - 0.07, col.yBody - 0.05, ...col.beams]) g.add(at(cylY(col.r * 1.03, 0.12, dark, 40), col.x, y));
             // hood on top of the body, chamfered on the left like the drawing
-            const hw = col.r * 2 + 0.2;
+            const hw = col.r * 2 + 0.1;
             const hh = col.hoodTop - col.yTop;
-            g.add(at(prism([[-hw / 2, 0], [hw / 2, 0], [hw / 2, hh], [-hw / 2 + 0.55, hh], [-hw / 2, hh - 0.45]], col.r * 2 + 0.1, grey), col.x, col.yTop));
+            g.add(at(prism([[-hw / 2, 0], [hw / 2, 0], [hw / 2, hh], [-hw / 2 + hh * 0.55, hh], [-hw / 2, hh * 0.45]], col.r * 2 + 0.1, grey), col.x, col.yTop));
             // long cone, its outlet pulled over to the left
             const coneH = col.yBody - col.yCone;
-            const cg = new THREE.CylinderGeometry(col.r, 0.2, coneH, 36, 4);
+            const cg = new THREE.CylinderGeometry(col.r, 0.16, coneH, 40, 4);
             const p = cg.attributes.position as THREE.BufferAttribute;
             for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + col.coneShift * (0.5 - p.getY(i) / coneH));
             cg.computeVertexNormals();
             g.add(at(mesh(cg, grey), col.x, col.yCone + coneH / 2));
             ox = col.x + col.coneShift;
-            // the row of cyclone tubes in the top of the body
-            const ty = col.yTop - 0.45 - 0.75;
-            for (const [dx, dz] of [[-0.6, 0], [-0.3, 0], [0, 0], [0.3, 0], [0.6, 0], [-0.45, 0.5], [-0.15, 0.5], [0.15, 0.5], [0.45, 0.5], [-0.45, -0.5], [-0.15, -0.5], [0.15, -0.5], [0.45, -0.5]]) {
-                const x = col.x + dx * col.r;
-                const z = dz * col.r;
-                g.add(at(cylY(0.14, 0.75, tube, 16), x, ty, z));
-                g.add(at(mesh(new THREE.CylinderGeometry(0.14, 0.05, 0.4, 16), tube), x, ty - 0.2, z));
+            // the cyclone tubes on the front of the body
+            const zOn = (dx: number, inset: number) => Math.sqrt(Math.max(0, col.r * col.r - dx * dx)) - inset;
+            if (col.tubes === 'cones') {
+                const tr = col.r * 0.18;
+                const cylH = (col.tubeTop - col.tubeBot) * 0.36;
+                for (let i = 0; i < 5; i++) {
+                    const dx = (i - 2) * col.r * 0.39;
+                    const z = zOn(dx, tr * 0.15);
+                    const t1 = at(cylY(tr, cylH, art, 18), col.x + dx, col.tubeTop - cylH, z);
+                    const t2 = at(cylY(tr * 0.3, col.tubeTop - cylH - col.tubeBot, art, 18, tr), col.x + dx, col.tubeBot, z);
+                    t1.scale.z = t2.scale.z = 0.5;
+                    g.add(t1, t2);
+                    wallArt.push(t1, t2);
+                }
+            } else {
+                const rows = [col.tubeTop - (col.tubeTop - col.tubeBot) * 0.27, col.tubeTop - (col.tubeTop - col.tubeBot) * 0.73];
+                const ch2 = (col.tubeTop - col.tubeBot) * 0.42;
+                const cr = col.r * 0.14;
+                for (let i = 0; i < 5; i++) {
+                    const dx = (i - 2) * col.r * 0.42;
+                    for (const y of rows) {
+                        const cap = mesh(new THREE.CapsuleGeometry(cr, ch2 - cr * 2, 6, 14), art);
+                        cap.scale.z = 0.4;
+                        g.add(at(cap, col.x + dx, y, zOn(dx, cr * 0.2)));
+                        wallArt.push(cap);
+                    }
+                }
             }
             label('Dust Collector', 'dust_collector', col.x, col.hoodTop + 0.5, 0, { primary: true });
 
-            // frame: the right-hand columns stand against the boiler casing
-            const half = Math.max(col.r + 0.1, B.x0 - 0.12 - col.x);
+            // frame: four columns, beams round the body, bracing under it
             const fd = col.r * 2 + 0.3;
-            const yLow = col.yCone + (col.yBody - col.yCone) * 0.2;
-            for (const dx of [-half, half]) {
-                for (const dz of [-fd / 2, fd / 2]) struct.add(at(box(0.18, col.yTop, 0.18, frame), col.x + dx, col.yTop / 2, dz));
-                for (const y of [col.yTop, col.yBody]) struct.add(at(box(0.14, 0.14, fd, frame), col.x + dx, y));
+            for (const x of [fx0, fx1]) {
+                for (const dz of [-fd / 2, fd / 2]) struct.add(at(box(0.2, col.yTop + 0.07, 0.2, frame), x, (col.yTop + 0.07) / 2, dz));
+                for (const y of [col.yTop, col.yBody, col.yBrace, ...col.beams]) struct.add(at(box(0.14, 0.14, fd, frame), x, y));
             }
             for (const dz of [-fd / 2, fd / 2]) {
-                for (const y of [col.yTop, col.yBody, yLow]) struct.add(at(box(half * 2, 0.14, 0.14, frame), col.x, y, dz));
-                // X bracing seen from the front
-                const h = col.yBody - yLow;
-                const diag = Math.hypot(half * 2, h);
-                for (const s of [1, -1]) {
-                    const br = box(0.08, diag, 0.08, frame);
-                    br.rotation.z = s * Math.atan2(half * 2, h);
-                    struct.add(at(br, col.x, (col.yBody + yLow) / 2, dz));
+                for (const y of [col.yTop, col.yBody, col.yBrace, ...col.beams]) struct.add(at(box(fw, 0.16, 0.16, frame), fcx, y, dz));
+                const h = col.yBody - col.yBrace;
+                const diag = Math.hypot(fw, h);
+                for (const s of col.brace === 'x' ? [1, -1] : [1]) {
+                    const br = box(0.09, diag, 0.09, frame);
+                    br.rotation.z = s * Math.atan2(fw, h);
+                    struct.add(at(br, fcx, (col.yBody + col.yBrace) / 2, dz));
                 }
             }
         } else {
@@ -895,65 +1067,48 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             g.add(at(box(col.w, bodyH, col.d, grey), col.x, col.yBody + bodyH / 2));
             // sloping roof hood
             const hh = col.hoodTop - col.yTop;
-            g.add(at(prism([[-col.w / 2, 0], [col.w / 2, 0], [col.w / 2, hh], [-col.w / 2 + col.w * 0.35, hh]], col.d, grey), col.x, col.yTop));
-            // multicyclone tubes in the lower chamber
-            const lowTop = Math.min(...col.beams);
-            const ty = (lowTop + col.yBody) / 2 - 0.15;
-            for (let i = 0; i < 6; i++) {
-                for (const tz of [-col.d * 0.22, col.d * 0.22]) {
-                    const tx = col.x - col.w / 2 + 0.3 + (i * (col.w - 0.6)) / 5;
-                    g.add(at(cylY(0.16, 0.7, tube, 16), tx, ty, tz));
-                    g.add(at(mesh(new THREE.CylinderGeometry(0.16, 0.05, 0.4, 16), tube), tx, ty - 0.2, tz));
-                    boxTubes.push([tx, ty, tz]);
-                }
+            g.add(at(prism([[-col.w / 2, 0], [col.w / 2, 0], [col.w / 2, hh], [-col.w / 2 + col.w * 0.3, hh]], col.d, grey), col.x, col.yTop));
+            // the row of cyclone tubes on the front of the lower chamber
+            const n = 6;
+            const tw = (col.w - 0.3) / n;
+            const mid = col.tubeBot + (col.tubeTop - col.tubeBot) * 0.38;
+            for (let i = 0; i < n; i++) {
+                const cx = col.x - col.w / 2 + 0.15 + (i + 0.5) * tw;
+                const hw2 = tw * 0.4;
+                const t = prism([[cx - hw2, col.tubeTop], [cx + hw2, col.tubeTop], [cx + hw2, mid], [cx + hw2 * 0.25, col.tubeBot], [cx - hw2 * 0.25, col.tubeBot], [cx - hw2, mid]], 0.06, art);
+                g.add(at(t, 0, 0, col.d / 2 + 0.03));
+                wallArt.push(t);
+                // the real tubes, front and back, for the dust flows
+                for (const tz of [-col.d * 0.22, col.d * 0.22]) boxTubes.push([cx, mid, tz]);
             }
             // one hopper under the body, with an inspection door on its face
             const hh2 = col.yBody - col.yCone;
-            g.add(at(funnel(col.w, 0.42, hh2, col.d, col.d * 0.45, grey), col.x, col.yBody));
-            const f = 0.45;
-            g.add(at(box(0.45, 0.35, 0.05, dark), col.x, col.yBody - hh2 * f, (col.d / 2) * (1 - f) + (col.d * 0.225) * f + 0.03));
+            g.add(at(funnel(col.w, 0.36, hh2, col.d, 0.36, grey), col.x, col.yBody));
+            const f = (col.yBody - col.door.y) / hh2;
+            g.add(at(box(col.door.w, col.door.h, 0.05, std('#c9772f')), col.x, col.door.y, (col.d / 2) * (1 - f) + 0.18 * f + 0.04));
             label('Dust Collector', 'dust_collector', col.x, col.hoodTop + 0.5, 0, { primary: true });
 
-            const fx = col.w / 2 + 0.06;
             const fz = col.d / 2 + 0.06;
-            for (const dx of [-fx, fx]) {
-                for (const dz of [-fz, fz]) struct.add(at(box(0.18, col.yTop, 0.18, frame), col.x + dx, col.yTop / 2, dz));
-                for (const y of [col.yTop, ...col.beams, col.yBody]) struct.add(at(box(0.14, 0.14, fz * 2, frame), col.x + dx, y));
+            for (const x of [fx0, fx1]) {
+                for (const dz of [-fz, fz]) struct.add(at(box(0.18, col.yTop, 0.18, frame), x, col.yTop / 2, dz));
+                for (const y of [col.yTop, ...col.beams, col.yBody, col.yFoot]) struct.add(at(box(0.14, 0.14, fz * 2, frame), x, y));
             }
             for (const dz of [-fz, fz]) {
-                for (const y of [col.yTop, ...col.beams, col.yBody]) struct.add(at(box(fx * 2, 0.16, 0.16, frame), col.x, y, dz));
+                for (const y of [col.yTop, ...col.beams, col.yBody, col.yFoot]) struct.add(at(box(fw, 0.16, 0.16, frame), fcx, y, dz));
             }
         }
-        // outlet: stub, green rotary valve, stub
+        // outlet: neck, then the green rotary valve with its flanges
         const green = std(C.green);
         const greenD = std(C.greenDark);
-        g.add(at(cylY(0.16, 0.3, grey, 16), ox, col.yCone - 0.3));
-        g.add(at(cylZ(0.24, 0.42, green, 24), ox, col.yCone - 0.5));
-        for (const y of [col.yCone - 0.25, col.yCone - 0.75]) g.add(at(box(0.44, 0.08, 0.44, greenD), ox, y));
-        coneOut.set(ox, col.yCone - 0.8, 0);
-        // chutes from the valve to the air locks (stacked locks are joined one under the other)
-        L.airLocks.forEach((a, i) => {
-            const top = a.y + 0.34;
-            const prev = L.airLocks[i - 1];
-            let pts: Pt[];
-            if (prev && Math.abs(prev.x - a.x) < 0.3) pts = [[a.x, prev.y - 0.34, 0], [a.x, top, 0]];
-            else if (Math.abs(a.x - coneOut.x) < 0.3) pts = [[coneOut.x, coneOut.y, 0], [a.x, top, 0]];
-            else {
-                const mid = (coneOut.y + top) / 2;
-                pts = [[coneOut.x, coneOut.y, 0], [coneOut.x, mid, 0], [a.x, mid, 0], [a.x, top, 0]];
-            }
-            lockPaths.push(pts);
-            g.add(pipe(pts, 0.12, grey, 0.25));
-        });
+        const [vTop, vBot] = col.valve;
+        const vH = vTop - vBot;
+        if (col.yCone - vTop > 0.02) g.add(at(cylY(0.12, col.yCone - vTop + 0.05, grey, 16), ox, vTop));
+        g.add(at(cylY(0.13, vH * 0.25, green, 20, 0.24), ox, vTop - vH * 0.25));
+        g.add(at(cylY(0.17, vH * 0.75, green, 20), ox, vBot));
+        for (const k of vH > 0.6 ? [0.0, 0.35, 0.72] : [0.0, 0.7]) g.add(at(cylY(0.25, 0.07, greenD, 20), ox, vBot + vH * k));
+        if (vH > 0.6) g.add(at(cylX(0.08, 0.36, greenD, 12), ox - 0.3, vBot + vH * 0.55));
+        coneOut.set(ox, vBot, 0);
     }
-
-    // ------------------------------------------------------------ air locks
-    L.airLocks.forEach((a, i) => {
-        const g = unit(`air_lock_${i + 1}`, 'dust_collector');
-        g.add(at(cylZ(0.26, 0.42, std(C.green)), a.x, a.y));
-        g.add(at(box(0.44, 0.1, 0.44, std(C.greenDark)), a.x, a.y + 0.29));
-        g.add(at(box(0.44, 0.1, 0.44, std(C.greenDark)), a.x, a.y - 0.29));
-    });
 
     // ------------------------------------------------------------- boiler
     const brick = brickTexture();
@@ -969,74 +1124,122 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         side: THREE.DoubleSide
     });
     const brickMat = std('#ffffff', { map: brick, roughness: 0.9, metalness: 0 });
+    /** the furnace outline in the front view (its roof may slope) */
+    const furnOutline: [number, number][] = [[B.xMid, B.yFurn], [B.x1, B.yFurn], [B.x1, B.y1R], [B.xMid, B.y1]];
+    // the gas passes over the baffle between the bank and the furnace
+    const Hb = B.yTop - B.yBank;
+    const bBot = isFixed ? B.yFurn : Math.min(B.yBank, grateY(B.xMid) + 0.1);
+    const bTop = B.yBank + Hb * 0.72;
     {
         const g = unit('casing', null);
         const casing = std(C.casing, { roughness: 0.7, metalness: 0.1 });
-        const Hb = B.y1 - B.yBank;
-        const Hf = B.y1 - B.yFurn;
+        const roofMat = std(C.steel, { metalness: 0.4 });
         const convW = B.xMid - B.x0;
-        const furnW = B.x1 - B.xMid;
         // back walls: the bank stops at its hoppers, the furnace goes down to the grate
         g.add(at(box(convW, Hb, 0.15, casing), B.x0 + convW / 2, B.yBank + Hb / 2, -zF));
-        brick.repeat.set(furnW / 2.5, Hf / 2.5);
-        g.add(at(box(furnW, Hf, 0.15, brickMat), B.xMid + furnW / 2, B.yFurn + Hf / 2, -zF));
+        brick.repeat.set((B.x1 - B.xMid) / 2.5, (B.y1 - B.yFurn) / 2.5);
+        g.add(at(prism(furnOutline, 0.15, brickMat), 0, 0, -zF));
         // left wall
         g.add(at(box(0.15, Hb, D, casing), B.x0, B.yBank + Hb / 2));
-        // roof
-        g.add(at(box(B.x1 - B.x0 + 0.3, 0.2, D + 0.2, std(C.steel, { metalness: 0.4 })), (B.x0 + B.x1) / 2, B.y1 + 0.1));
+        // bank roof (the steam drum sits in it) and the furnace roof, higher, over the furnace
+        const dl = sd.x - sd.r * 0.8;
+        const dr = sd.x + sd.r * 0.8;
+        g.add(at(box(dl - B.x0 + 0.15, 0.18, D + 0.2, roofMat), (B.x0 - 0.15 + dl) / 2, B.yTop + 0.09));
+        if (B.xMid - dr > 0.05) g.add(at(box(B.xMid - dr, 0.18, D + 0.2, roofMat), (dr + B.xMid) / 2, B.yTop + 0.09));
+        g.add(prism([[B.xMid - 0.1, B.y1], [B.x1 + 0.15, B.y1R], [B.x1 + 0.15, B.y1R + 0.2], [B.xMid - 0.1, B.y1 + 0.2]], D + 0.2, roofMat));
+        // furnace left wall above the bank roof
+        if (B.y1 > B.yTop) g.add(at(box(0.15, B.y1 - B.yTop + 0.18, D, casing), B.xMid, (B.y1 + B.yTop) / 2));
         // baffle between bank and furnace (refractory, short of the roof so the gas turns over it)
-        const bBot = isFixed ? B.yFurn : Math.min(B.yBank, grateY(B.xMid) + 0.1);
-        const bTop = B.yBank + Hb * 0.72;
         g.add(at(box(0.25, bTop - bBot, D, brickMat), B.xMid, (bTop + bBot) / 2));
+        // brickwork round the bottom of the furnace
+        if (L.bricks?.left) {
+            const [x0, x1, y] = L.bricks.left;
+            g.add(at(box(x1 - x0, y, D + 0.1, brickMat), (x0 + x1) / 2, y / 2));
+        }
         // glass fronts (cut-away) with an edge frame so the volumes still read
-        for (const [x0, x1, y0] of [[B.x0, B.xMid, B.yBank], [B.xMid, B.x1, B.yFurn]] as const) {
-            const h = B.y1 - y0;
-            const front = box(x1 - x0, h, 0.02, frontGlass);
+        const edgeLine = () => new THREE.LineBasicMaterial({ color: '#f2b25c', transparent: true, opacity: 0.55 });
+        {
+            const front = box(convW, Hb, 0.02, frontGlass);
             front.castShadow = false;
             front.userData.op = 0.05;
-            g.add(at(front, (x0 + x1) / 2, y0 + h / 2, zF));
-            const edges = new THREE.LineSegments(
-                new THREE.EdgesGeometry(new THREE.BoxGeometry(x1 - x0, h, D)),
-                new THREE.LineBasicMaterial({ color: '#f2b25c', transparent: true, opacity: 0.55 })
-            );
-            g.add(at(edges, (x0 + x1) / 2, y0 + h / 2));
+            g.add(at(front, B.x0 + convW / 2, B.yBank + Hb / 2, zF));
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(convW, Hb, D)), edgeLine());
+            g.add(at(edges, B.x0 + convW / 2, B.yBank + Hb / 2));
         }
-        // buckstays on top (the little posts in the drawing)
-        for (let i = 0; i < 5; i++) {
-            const x = B.xMid + 0.3 + (i * (furnW - 0.6)) / 4;
-            g.add(at(box(0.12, 0.35, 0.12, std(C.frame)), x, B.y1 + 0.35, zF - 0.2));
+        {
+            const front = prism(furnOutline, 0.02, frontGlass);
+            front.castShadow = false;
+            front.userData.op = 0.05;
+            g.add(at(front, 0, 0, zF));
+            const shape = new THREE.Shape(furnOutline.map(([x, y]) => new THREE.Vector2(x, y)));
+            const eg = new THREE.ExtrudeGeometry(shape, { depth: D, bevelEnabled: false });
+            eg.translate(0, 0, -D / 2);
+            const edges = new THREE.LineSegments(new THREE.EdgesGeometry(eg), edgeLine());
+            eg.dispose();
+            g.add(edges);
         }
-        // support columns under the bank (between and beside its hoppers)
-        const legMat = std(C.frame);
-        const legXs = [B.x0 + 0.15];
-        if (L.hoppers.length >= 2) legXs.push((L.hoppers[0].x + L.hoppers[1].x) / 2);
-        if (bBot > 0.3 && B.xMid - 0.15 < gr.x0 - 0.2) legXs.push(B.xMid - 0.15);
-        for (const x of legXs) for (const z of [-zF + 0.2, zF - 0.2]) g.add(at(box(0.3, B.yBank, 0.3, legMat), x, B.yBank / 2, z));
+        // roof lugs: the little T shapes on the furnace roof
+        const lugMat = std(C.frame);
+        for (const x of L.lugs) {
+            for (const z of [zF - 0.3, -zF + 0.3]) {
+                const y = roofY(x) + 0.2;
+                g.add(at(box(0.1, 0.32, 0.1, lugMat), x, y + 0.16, z));
+                g.add(at(box(0.42, 0.08, 0.14, lugMat), x, y + 0.34, z));
+            }
+        }
+        // columns under the bank
+        const red = std(C.frame);
+        const greyCol = std('#9aa1a9', { metalness: 0.5 });
+        for (const leg of L.legs) {
+            for (const z of [-zF + 0.25, zF - 0.25]) g.add(at(box(leg.w, leg.top, 0.32, leg.grey ? greyCol : red), leg.x, leg.top / 2, z));
+            // a beam carrying the bank from front to back
+            g.add(at(box(leg.w, 0.2, D - 0.3, leg.grey ? greyCol : red), leg.x, leg.top - 0.1));
+        }
     }
     if (L.sunkenPit) {
-        // fixed grates: the furnace and its under-grate chamber stand on a foundation; the ash pit is sunk into it
+        // fixed grates: the furnace stands on a foundation; the ash pit is sunk into it
         const g = unit('foundation', null, false);
         const conc = std('#a3a7ac', { roughness: 0.95, metalness: 0.05 });
-        const x0 = B.xMid - 0.15;
-        const x1 = B.x1 + 0.25;
+        const x0 = (L.bricks?.left ? L.bricks.left[0] : B.xMid) - 0.1;
+        const x1 = frontFace + 0.1;
         g.add(at(box(x1 - x0, B.yFurn, D + 0.3, conc), (x0 + x1) / 2, B.yFurn / 2));
     }
 
     // furnace front wall (fuel side) = "Boiler Front" section
     {
         const g = unit('boiler_front', 'boiler_front');
-        const H = B.y1 - B.yFurn;
-        g.add(at(box(0.3, H, D, brickMat), B.x1, B.yFurn + H / 2));
-        // fire door
-        const doorY = gyTop + 1.3;
-        g.add(at(box(0.12, 0.9, 1.1, std('#4a4f57', { metalness: 0.6 })), B.x1 + 0.2, doorY, 1.2));
-        g.add(at(cylX(0.05, 0.25, std('#d0d4d9')), B.x1 + 0.32, doorY, 1.55));
-        // pneumatic cylinder for the door
-        g.add(at(cylY(0.12, 1.1, std('#d9dde2', { metalness: 0.6 })), B.x1 + 0.32, doorY + 0.5, 0.45));
+        const casing = std(C.casing, { roughness: 0.7, metalness: 0.1 });
+        if (L.bricks?.front) {
+            // brickwork up to a ledge, the casing above it
+            const [x0, x1, y] = L.bricks.front;
+            g.add(at(box(x1 - x0, y, D + 0.1, brickMat), (x0 + x1) / 2, y / 2));
+            g.add(at(box(x1 - B.x1 + 0.2, 0.14, D + 0.1, std(C.steel, { metalness: 0.4 })), (B.x1 + x1) / 2, y + 0.07));
+            g.add(at(box(0.25, B.y1R - y, D, casing), B.x1, (B.y1R + y) / 2));
+        } else {
+            const H = B.y1R - B.yFurn;
+            g.add(at(box(0.3, H, D, brickMat), B.x1, B.yFurn + H / 2));
+            // steel channel up the corner, like the drawing
+            for (const z of [zF - 0.08, -zF + 0.08]) g.add(at(box(0.16, H + 0.2, 0.16, std('#8f979f', { metalness: 0.5 })), B.x1 + 0.1, B.yFurn + H / 2, z));
+        }
+        // fire door (above the grate-end equipment where there is some)
+        const ge = L.grateEnd;
+        const doorY = Math.max(gyLow + 1.0, ge ? (ge.kind === 'housing' ? ge.yTop : ge.plate.y0) + 0.6 : 0);
+        g.add(at(box(0.12, 0.8, 1.0, std('#4a4f57', { metalness: 0.6 })), frontFace + 0.04, doorY, 1.3));
+        g.add(at(cylX(0.05, 0.25, std('#d0d4d9')), frontFace + 0.15, doorY, 1.65));
         // pressure gauge
-        const gauge = cylX(0.22, 0.08, std('#f2f2f2', { metalness: 0.1, roughness: 0.3 }));
-        g.add(at(gauge, B.x1 + 0.2, doorY + 2.0, -0.8));
-        label('Boiler Front Section', 'boiler_front', B.x1 + 0.2, B.y1 - 1.6, zF - 0.3, { primary: true });
+        const gauge = cylX(0.2, 0.08, std('#f2f2f2', { metalness: 0.1, roughness: 0.3 }));
+        g.add(at(gauge, B.x1 + 0.17, B.y1R - 2.2, -0.8));
+        // fixed grates: water pipes on the casing above the brickwork, with a valve at the bottom
+        if (L.frontPipe) {
+            const fp = L.frontPipe;
+            const blue = std(C.blue, { metalness: 0.35 });
+            for (const [dz, k] of [[0, 1], [0.32, 0.6]] as const) {
+                const out = B.x1 + (fp.out - B.x1) * k;
+                g.add(pipe([[B.x1 + 0.1, fp.yTop, zF - 0.9 + dz], [out, fp.yTop, zF - 0.9 + dz], [out, fp.yBot, zF - 0.9 + dz], [B.x1 + 0.1, fp.yBot, zF - 0.9 + dz]], 0.07, blue, 0.2));
+            }
+            g.add(at(cylZ(0.15, 0.2, blue, 20), fp.out - 0.05, fp.yBot, zF - 0.7));
+        }
+        label('Boiler Front Section', 'boiler_front', frontFace + 0.2, B.y1R - 1.6, zF - 0.3, { primary: true });
     }
 
     // ------------------------------------------------------------- drums
@@ -1058,7 +1261,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             g.add(at(cylY(0.14, 0.12, std('#d33b2f')), sd.x, sd.y + sd.r + 0.38, z));
         }
         // level gauge glass on the drum end
-        g.add(at(box(0.12, 1.1, 0.1, std('#7ec8ff', { emissive: '#1b5d99', emissiveIntensity: 0.6 })), sd.x + sd.r * 0.7, sd.y - 0.2, D / 2 + 0.45));
+        g.add(at(box(0.12, 1.1 * Math.min(1, sd.r / 0.9), 0.1, std('#7ec8ff', { emissive: '#1b5d99', emissiveIntensity: 0.6 })), sd.x + sd.r * 0.7, sd.y - 0.2, D / 2 + 0.45));
         // steam outlet
         const red = std(C.red, { metalness: 0.35 });
         const dark = std(C.steelDark);
@@ -1073,15 +1276,14 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             wheel.rotation.x = Math.PI / 2;
             g.add(at(wheel, x, y + 0.4));
         };
-        if (so.kind === 'arrow') {
-            // up from the top of the drum, along to the stop valve, then the outlet arrow
+        if (so.kind === 'elbow') {
+            // up from the top of the drum, along to the stop valve, ending in a flange
             steamPath = [[sd.x, sd.y + sd.r - 0.1, 0], [sd.x, yUp, 0], [xEnd, yUp, 0]];
             g.add(pipe(steamPath, 0.15, red, 0.35));
-            valve(sd.x + so.run * 0.6, yUp);
-            const arrow = mesh(new THREE.ConeGeometry(0.28, 0.6, 20), red);
-            arrow.rotation.z = -Math.PI / 2;
-            g.add(at(arrow, xEnd + 0.3, yUp));
-            steamTip.set(xEnd + 0.6, yUp, 0);
+            g.add(at(cylY(0.24, 0.07, dark, 20), sd.x, sd.y + sd.r + 0.12));
+            valve(so.valve, yUp);
+            g.add(at(cylX(0.26, 0.08, dark), xEnd, yUp));
+            steamTip.set(xEnd + 0.15, yUp, 0);
         } else {
             // an inverted U from the drum down onto the steam main, which runs along above the roof
             steamPath = [[sd.x, sd.y + sd.r - 0.1, 0], [sd.x, yUp, 0], [xEnd, yUp, 0], [xEnd, so.headerY, 0], [so.headerEnd, so.headerY, 0]];
@@ -1091,7 +1293,10 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             valve(xEnd + 0.5, so.headerY);
             valve(so.headerEnd - 0.4, so.headerY);
             g.add(at(cylX(0.25, 0.06, dark), so.headerEnd, so.headerY));
-            for (const x of [hx0 + 0.15, so.headerEnd - 0.15]) g.add(at(cylY(0.04, so.headerY - B.y1 - 0.15, dark, 8), x, B.y1 + 0.2));
+            for (const x of [hx0 + 0.15, so.headerEnd - 0.15]) {
+                const yr = Math.min(roofY(x), x < B.xMid ? B.yTop : roofY(x)) + 0.2;
+                g.add(at(cylY(0.04, so.headerY - yr, dark, 8), x, yr));
+            }
             steamTip.set(so.headerEnd + 0.25, so.headerY, 0);
         }
         label('Steam Drum', 'steam_drum', sd.x - 0.4, sd.y + sd.r + 0.55, zF, { primary: true });
@@ -1110,47 +1315,51 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             g.add(at(cap, wd.x, wd.y, (s * bodyLen) / 2));
         }
         // blowdown valve below the drum
-        g.add(at(cylY(0.07, 0.6, std(C.steelDark)), wd.x, wd.y - wd.r - 0.55, 1.5));
-        g.add(at(box(0.3, 0.22, 0.22, std('#c23a2f')), wd.x, wd.y - wd.r - 0.6, 1.5));
+        g.add(at(cylY(0.07, 0.5, std(C.steelDark)), wd.x, wd.y - wd.r - 0.45, 1.5));
+        g.add(at(box(0.3, 0.22, 0.22, std('#c23a2f')), wd.x, wd.y - wd.r - 0.5, 1.5));
         label('Water Drum', 'water_drum', wd.x, wd.y + wd.r + 0.25, zF, { primary: true });
     }
 
     // -------------------------------------------------- tubes (visual only)
-    // Generating bank: nested loops from the underside of the steam drum, fanning out and running
-    // down to the water drum - cold downcomers on the left, hot risers on the right (front view).
-    const loopN = 6;
+    // Generating bank: nested loops seen square-on from the front, as in the drawings. Each tube
+    // leaves the steam drum, runs out at a slant to its corner, straight down the side of the bank,
+    // and back in to the water drum - cold downcomers on the left, hot risers on the right.
+    const loopN = 7;
     const loopZ = [-1.65, -0.55, 0.55, 1.65];
     function bankLoop(side: 1 | -1, i: number, z: number): Pt[] {
-        const f = (i + 1) / loopN; // 1 = the outermost tube
-        const room = side < 0 ? sd.x - (B.x0 + 0.35) : B.xMid - 0.4 - sd.x;
-        const w = 0.18 + (room - 0.18) * f;
-        const a = 0.3 + 1.15 * f; // how far round each drum the tube is tied in
-        const yA = sd.y - sd.r - 0.35 - 0.55 * f;
-        const yB = wd.y + wd.r + 0.35 + 0.55 * f;
-        return [
-            [sd.x + side * Math.sin(a) * sd.r * 0.96, sd.y - Math.cos(a) * sd.r * 0.96, z],
-            [sd.x + side * w * 0.8, yA, z],
-            [sd.x + side * w, yA - 0.35, z],
-            [wd.x + side * w, yB + 0.35, z],
-            [wd.x + side * w * 0.8, yB, z],
-            [wd.x + side * Math.sin(a) * wd.r * 0.96, wd.y + Math.cos(a) * wd.r * 0.96, z]
-        ];
+        const f = i / (loopN - 1); // 0 = innermost, 1 = outermost
+        const xOut = side < 0 ? B.x0 + 0.3 : B.xMid - 0.32;
+        const xIn = sd.x + side * Math.max(0.5, Math.min(sd.r, wd.r) * 0.75);
+        const xV = xIn + (xOut - xIn) * f;
+        const aS = 0.35 + 1.0 * f;
+        const s0: Pt = [sd.x + side * Math.sin(aS) * sd.r * 0.97, sd.y - Math.cos(aS) * sd.r * 0.97, z];
+        const yT = s0[1] - Math.abs(xV - s0[0]) * Math.tan(0.55 - 0.15 * f) - 0.15;
+        const aW = 0.55 + 0.97 * f;
+        const w0: Pt = [wd.x + side * Math.sin(aW) * wd.r * 0.97, wd.y + Math.cos(aW) * wd.r * 0.97, z];
+        const yB = Math.max(B.yBank + 0.1, w0[1] + Math.abs(xV - w0[0]) * Math.tan(0.06 + 0.55 * (1 - f)));
+        return [s0, [xV, yT, z], [xV, yB, z], w0];
     }
     // furnace water walls: rows of vertical tubes across the furnace, front and back (seen face on from the front)
     const wallZ = [-(zF - 0.35), zF - 0.35];
-    const hdrTop = B.y1 - 0.45;
-    const wx0 = B.xMid + 0.4;
-    const wx1 = B.x1 - 0.45;
+    const hdrTop = (x: number) => roofY(x) - 0.45;
+    const wx0 = Math.max(B.xMid + 0.4, (L.bricks?.left?.[1] ?? -1e9) + 0.2);
+    const wx1 = Math.min(B.x1 - 0.45, frontIn - 0.15);
     const hdrBot = (x: number) => Math.max(grateY(x), B.yFurn) + 0.45;
     const feedPaths: Pt[][] = [];
+    const riser = (z: number, dz: number): Pt[] => [
+        [wx0 - 0.1, hdrTop(wx0), z + dz],
+        [B.xMid - 0.1, Math.min(B.yTop, B.y1) - 0.3, z * 0.9 + dz],
+        [sd.x + sd.r + 0.5, sd.y - 0.15, z * 0.7 + dz],
+        [sd.x + sd.r * 0.85, sd.y - 0.1, z * 0.55 + dz]
+    ];
     {
         const g = unit('tubes', null);
         const red = std(C.red, { metalness: 0.3, roughness: 0.45 });
         const blue = std(C.blue, { metalness: 0.3, roughness: 0.45 });
         for (const z of loopZ) {
             for (let i = 0; i < loopN; i++) {
-                g.add(smoothTube(bankLoop(-1, i, z), 0.05, blue, 8));
-                g.add(smoothTube(bankLoop(1, i, z), 0.05, red, 8));
+                g.add(pipe(bankLoop(-1, i, z), 0.05, blue, 0.3));
+                g.add(pipe(bankLoop(1, i, z), 0.05, red, 0.3));
             }
         }
 
@@ -1165,23 +1374,17 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             for (let i = 0; i < nW; i++) {
                 const x = wx0 + (i * (wx1 - wx0)) / (nW - 1);
                 const y0 = hdrBot(x);
-                m4.compose(new THREE.Vector3(x, (y0 + hdrTop) / 2, z), q, new THREE.Vector3(1, hdrTop - y0, 1));
+                const y1 = hdrTop(x);
+                m4.compose(new THREE.Vector3(x, (y0 + y1) / 2, z), q, new THREE.Vector3(1, y1 - y0, 1));
                 wall.setMatrixAt(k++, m4);
             }
         }
         wall.castShadow = true;
         g.add(wall);
         for (const z of wallZ) {
-            // top header, and the risers along under the roof back to the steam drum
-            g.add(at(cylX(0.11, wx1 - wx0 + 0.3, red), (wx0 + wx1) / 2, hdrTop, z));
-            for (const dz of [-0.18, 0.18]) {
-                g.add(smoothTube([
-                    [wx0 - 0.1, hdrTop, z + dz],
-                    [B.xMid - 0.1, B.y1 - 0.3, z * 0.9 + dz],
-                    [sd.x + sd.r + 0.5, sd.y - 0.15, z * 0.7 + dz],
-                    [sd.x + sd.r * 0.85, sd.y - 0.1, z * 0.55 + dz]
-                ], 0.06, red));
-            }
+            // top header (under the roof), and the risers along under the roof back to the steam drum
+            g.add(pipe([[wx0 - 0.15, hdrTop(wx0 - 0.15), z], [wx1 + 0.15, hdrTop(wx1 + 0.15), z]], 0.11, red));
+            for (const dz of [-0.18, 0.18]) g.add(smoothTube(riser(z, dz), 0.06, red));
             // bottom header just above the grate (following its slope), fed from the water drum
             g.add(pipe([[wx0 - 0.15, hdrBot(wx0), z], [wx1 + 0.15, hdrBot(wx1), z]], 0.1, blue));
             const feed: Pt[] = [
@@ -1211,12 +1414,29 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     {
         const g = unit('hoppers', null);
         const mat = std('#9a8a74', { roughness: 0.8, metalness: 0.2 });
+        const dTop = D - 0.4;
         L.hoppers.forEach((h) => {
-            g.add(at(funnel(h.w, 0.32, h.h, D * 0.8, D * 0.5, mat), h.x, h.yTop));
-            const yb = h.yTop - h.h;
-            g.add(at(cylY(0.13, 0.3, std(C.steelDark), 12), h.x, yb - 0.3));
-            g.add(at(cylZ(0.2, 0.36, std(C.green), 20), h.x, yb - 0.48));
-            g.add(at(box(0.38, 0.07, 0.38, std(C.greenDark)), h.x, yb - 0.27));
+            g.add(frustum([h.top[0], h.top[1], B.yBank, dTop], [h.bot[0], h.bot[1], h.yBot, h.dBot], mat));
+            // a rim round the top
+            g.add(at(box(h.top[1] - h.top[0] + 0.1, 0.1, dTop + 0.1, std(C.steelDark)), (h.top[0] + h.top[1]) / 2, B.yBank - 0.05));
+            const cx = (h.bot[0] + h.bot[1]) / 2;
+            if (h.neck) {
+                // round neck with a rounded end, and a ring where it joins the hopper
+                const n = h.neck;
+                g.add(at(cylY(n.r, h.yBot - n.y - n.r + 0.05, mat, 18), cx, n.y + n.r));
+                const end = mesh(new THREE.SphereGeometry(n.r, 18, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mat);
+                g.add(at(end, cx, n.y + n.r));
+                const ring = mesh(new THREE.TorusGeometry(n.r * 1.1, 0.04, 8, 24), std(C.steelDark));
+                ring.rotation.x = Math.PI / 2;
+                g.add(at(ring, cx, h.yBot - (h.yBot - n.y) * 0.45));
+            } else if (h.stub) {
+                const w = h.bot[1] - h.bot[0];
+                g.add(at(box(w, h.stub, h.dBot, mat), cx, h.yBot - h.stub / 2));
+                g.add(at(box(w + 0.12, 0.06, h.dBot + 0.12, std(C.steelDark)), cx, h.yBot - h.stub));
+            } else {
+                // open bottom with a lip
+                g.add(at(box(h.bot[1] - h.bot[0] + 0.1, 0.06, h.dBot + 0.1, std(C.steelDark)), cx, h.yBot));
+            }
         });
     }
 
@@ -1247,8 +1467,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
                 // joined by a header along each side
                 const blue = std(C.blue, { metalness: 0.35 });
                 const n2 = 12;
-                for (let i = 0; i < n2; i++) holder.add(at(cylZ(0.085, width + 0.5, blue, 16), -len / 2 + (i + 0.5) * (len / n2), -0.17));
-                for (const z of [-(width / 2 + 0.25), width / 2 + 0.25]) holder.add(at(cylX(0.13, len + 0.2, blue), 0, -0.17, z));
+                for (let i = 0; i < n2; i++) holder.add(at(cylZ(0.085, width + 0.3, blue, 16), -len / 2 + (i + 0.5) * (len / n2), -0.17));
+                for (const z of [-(width / 2 + 0.15), width / 2 + 0.15]) holder.add(at(cylX(0.11, len + 0.2, blue), 0, -0.17, z));
             }
         } else if (type === 'reciprocating') {
             const steps = 9;
@@ -1259,14 +1479,21 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
                 holder.add(bar);
                 if (i % 2 === 0) grateAnim.push({ obj: bar, base: bar.position.clone(), dir: new THREE.Vector3(1, 0, 0), phase: 0, amp: stepL * 0.18, freq: 0.35 });
             }
-            // hydraulic power pack under the bank, its ram pushing into the grate
+            // hydraulic power pack under the bank on its stand, its ram pushing into the grate
             if (L.hydraulic) {
                 const hp = L.hydraulic;
-                g.add(at(cylX(0.48, 1.15, std(C.green)), hp.x, hp.y));
-                g.add(at(box(1.35, 0.14, 1.2, std(C.frame)), hp.x, hp.y - 0.55));
-                for (const dx of [-0.55, 0.55]) g.add(at(box(0.1, hp.y - 0.55, 0.1, std(C.frame)), hp.x + dx, (hp.y - 0.55) / 2, 0.5));
+                const red = std(C.frame);
+                g.add(at(cylX(hp.r, hp.len, std(C.green)), hp.x, hp.y));
+                for (let i = 0; i < 4; i++) g.add(at(cylX(hp.r * 1.04, 0.04, std(C.greenDark)), hp.x - hp.len * 0.35 + (i * hp.len * 0.7) / 3, hp.y));
+                const sy = hp.y - hp.r - 0.07;
+                g.add(at(box(hp.len + 0.2, 0.14, 1.1, red), hp.x, sy));
+                g.add(at(box(hp.len + 0.2, 0.1, 1.1, red), hp.x, hp.y + hp.r + 0.15));
+                for (const dx of [-(hp.len / 2 + 0.05), hp.len / 2 + 0.05]) {
+                    for (const z of [-0.5, 0.5]) g.add(at(box(0.1, hp.y + hp.r + 0.2, 0.1, red), hp.x + dx, (hp.y + hp.r + 0.2) / 2, z));
+                }
                 const rodEnd = gr.x0 + 0.3;
-                g.add(at(cylX(0.06, rodEnd - (hp.x + 0.55), std('#d9dde2', { metalness: 0.6 })), (rodEnd + hp.x + 0.55) / 2, hp.y));
+                const rx0 = hp.x + hp.len / 2;
+                g.add(at(cylX(0.06, rodEnd - rx0, std('#d9dde2', { metalness: 0.6 })), (rodEnd + rx0) / 2, hp.y));
             }
         } else {
             // vibrating: one tuyere plate deck on leaf springs
@@ -1279,14 +1506,16 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
                 deck.add(at(slot, -len / 2 + (i + 0.5) * (len / 24), 0.09));
             }
             holder.add(deck);
-            grateAnim.push({ obj: deck, base: deck.position.clone(), dir: new THREE.Vector3(1, 0.4, 0).normalize(), phase: 0, amp: 0.03, freq: 7 });
+            // the deck is drawn static: the shaking animation was removed
             for (let i = 0; i < 6; i++) {
                 const spring = box(0.06, 0.6, width * 0.9, std(C.steelDark));
                 spring.rotation.z = -0.35;
                 holder.add(at(spring, -len / 2 + 0.4 + (i * (len - 0.8)) / 5, -0.38));
             }
+            // water tube along the bottom of the grate frame
+            holder.add(at(cylX(0.08, len, std(C.blue, { metalness: 0.35 })), 0, -0.95, zF - 0.5));
         }
-        label('Grate Section', 'grate', (gr.x0 + gr.x1) / 2, gyTop + 0.35, zF - 0.2, { primary: true });
+        label('Grate Section', 'grate', (Math.max(gr.x0, B.xMid) + Math.min(gr.x1, B.x1)) / 2, gyTop + 0.35, zF - 0.2, { primary: true });
 
         if (L.sunkenPit) {
             // fixed: the ash pit is a tray sunk into the foundation under the grate
@@ -1305,76 +1534,69 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             const f = 0.45;
             g.add(at(box(p.w * 0.42, p.h * 0.35, 0.04, std(C.steelDark)), p.x, p.h * (1 - f), ((D * 0.75) / 2) * (1 - f) + ((D * 0.35) / 2) * f + 0.03));
         });
-        if (L.vgMotor) motor(g, L.vgMotor.x, L.vgMotor.y, 0.8, 0.28);
+        if (L.vgMotor) endMotor(g, L.vgMotor.x, L.vgMotor.y, L.vgMotor.r, 0.7, zF - 0.4);
     }
 
     // --------------------------- equipment under the fuel supply, outside the front wall
     const endPipes: Pt[][] = [];
     let ashOut: Pt | null = null;
     if (L.grateEnd) {
+        const ge = L.grateEnd;
         const g = unit('grate_end', 'grate_section');
         const blue = std(C.blue, { metalness: 0.35 });
         const dark = std(C.steelDark);
         const dep = D * 0.75;
-        const xw = B.x1 + 0.15; // outside face of the front wall
+        const xw = frontFace;
         const pipeZ = [-0.7, -1.2, -1.7];
-        if (L.grateEnd === 'housing') {
-            // reciprocating: grate-end housing with its cooling-water pipes, manifold, tank and drive motor
+        if (ge.kind === 'housing') {
+            // reciprocating: grate-end housing with its cooling-water pipes, tank and drive motor
             const orange = std(C.casing, { roughness: 0.6 });
-            const yb = gyLow - 0.7;
-            const xa = B.x1 - 0.2;
-            const xb = B.x1 + 1.1;
-            const topAt = (x: number) => gyLow + 1.3 - ((x - xa) * 0.5) / (xb - xa);
-            g.add(prism([[xa, yb], [xb, yb], [xb, topAt(xb)], [xa, topAt(xa)]], dep, orange));
-            g.add(at(cylX(0.08, 0.5, std('#b9b08a')), xb + 0.25, gyLow + 0.05, 0.4));
-            g.add(at(cylY(0.22, 1.1, orange, 24), xb + 0.2, yb + 0.12, 0.9));
-            for (const y of [yb + 0.12, yb + 1.22]) g.add(at(cylY(0.25, 0.05, dark, 24), xb + 0.2, y, 0.9));
-            endMotor(g, B.x1 + 0.62, 0.32, 0.25, 0.6, dep / 2 - 0.1);
-            g.add(at(box(2.2, 0.1, dep, dark), B.x1 + 0.8, 0.05));
-            for (const x of [xa + 0.15, xb - 0.15]) g.add(at(box(0.12, yb - 0.1, 0.12, std(C.frame)), x, (yb + 0.1) / 2, dep / 2 - 0.2));
-            const yM = gyLow + 1.55;
+            const yb = B.yFurn;
+            const xa = B.x1 - 0.1;
+            const topAt = (x: number) => ge.yTop - ((x - xa) * 0.35) / (ge.x1 - xa);
+            g.add(prism([[xa, yb], [ge.x1, yb], [ge.x1, topAt(ge.x1)], [xa, topAt(xa)]], dep, orange));
+            const t = ge.tank;
+            g.add(at(cylY(t.r, t.yTop - yb, std('#d8c98a', { roughness: 0.6 }), 24), t.x, yb, 0.9));
+            for (const y of [yb, t.yTop - 0.04]) g.add(at(cylY(t.r + 0.04, 0.05, dark, 24), t.x, y, 0.9));
+            endMotor(g, ge.motor.x, ge.motor.y, ge.motor.r, 0.6, dep / 2 - 0.1);
+            g.add(at(box(ge.x1 - xa + 0.4, 0.1, dep, dark), (xa + ge.x1) / 2 + 0.1, 0.05));
+            const p = ge.pipes;
             pipeZ.forEach((z, i) => {
-                const mx = B.x1 + 0.3 + i * 0.25;
-                const y0 = gyLow + 2.6 - i * 0.37;
-                const xr = B.x1 + 1.75 - i * 0.12;
-                const pts: Pt[] = [[xw, y0, z], [xr, y0 - 0.3, z], [xr, yM, z], [mx, yM, z]];
+                const y0 = p.y0 - (i * (p.y0 - p.y1)) / 2;
+                const xr = p.x - i * 0.14;
+                const yEnd = p.y + i * 0.12;
+                const pts: Pt[] = [[xw, y0, z], [xr, y0 - 0.25, z], [xr, yEnd, z], [ge.x1 - 0.1, yEnd, z]];
                 endPipes.push(pts);
                 g.add(pipe(pts, 0.08, blue, 0.22));
-                const ys = topAt(mx);
-                g.add(at(cylY(0.1, yM - ys + 0.05, std('#efe6c4'), 12), mx, ys - 0.05, z));
             });
+            g.add(at(cylZ(0.14, 1.3, blue, 16), ge.x1 + 0.08, p.y + 0.12, -1.2));
             ashOut = [B.x1 + 0.5, yb + 0.15, 0];
         } else {
-            // vibrating: ash chute below a sloping pre-grate plate, into the submerged ash conveyor
+            // vibrating: sloping plate over the ash chute, brick column, submerged ash conveyor inlet
             const red = std(C.chute, { roughness: 0.6 });
             const green = std(C.green, { roughness: 0.6 });
-            const p0y = gyLow + 1.45;
-            const p1y = gyLow + 0.95;
-            const xr = B.x1 + 1.25;
-            const plateL = Math.hypot(xr + 0.35 - (B.x1 - 0.1), p0y - p1y);
-            const plate = box(plateL, 0.14, dep, std(C.iron, { metalness: 0.5 }));
-            plate.rotation.z = Math.atan2(p1y - p0y, xr + 0.35 - (B.x1 - 0.1));
-            g.add(at(plate, (B.x1 - 0.1 + xr + 0.35) / 2, (p0y + p1y) / 2));
-            g.add(prism([[B.x1 - 0.05, 1.1], [B.x1 + 0.35, 0.75], [B.x1 + 1.1, 0.75], [xr, 1.1], [xr, p1y - 0.1], [B.x1 - 0.05, p0y - 0.1]], dep * 0.85, red));
-            const col2 = box(0.4, p1y - 0.5, dep, brickMat);
-            g.add(at(col2, xr + 0.2, 0.4 + (p1y - 0.5) / 2));
-            g.add(at(box(0.75, 0.75, dep * 0.8, green), B.x1 + 0.72, 0.375));
-            for (const y of [0.2, 0.55]) g.add(at(box(0.8, 0.06, dep * 0.82, std(C.greenDark)), B.x1 + 0.72, y));
-            g.add(at(box(2.4, 0.1, dep, dark), B.x1 + 0.9, 0.05));
+            const pl = ge.plate;
+            const plateL = Math.hypot(pl.x1 - B.x1, pl.y0 - pl.y1);
+            const plate = box(plateL, 0.14, dep, std(C.casing, { roughness: 0.6 }));
+            plate.rotation.z = Math.atan2(pl.y1 - pl.y0, pl.x1 - B.x1);
+            g.add(at(plate, (B.x1 + pl.x1) / 2, (pl.y0 + pl.y1) / 2));
+            // the chute walls under the plate, down to the conveyor
+            const cv = ge.conveyor;
+            g.add(prism([[B.x1 - 0.05, cv.yTop + 0.1], [cv.x1, cv.yTop + 0.1], [cv.x1, pl.y1 - 0.1], [B.x1 - 0.05, pl.y0 - 0.1]], dep * 0.85, red));
+            const [c0, c1] = ge.column;
+            g.add(at(box(c1 - c0, pl.y1, dep, brickMat), (c0 + c1) / 2, pl.y1 / 2));
+            g.add(at(box(cv.x1 - cv.x0, cv.yTop, dep * 0.8, green), (cv.x0 + cv.x1) / 2, cv.yTop / 2));
+            for (let i = 0; i < 4; i++) g.add(at(box(cv.x1 - cv.x0 + 0.06, 0.05, dep * 0.82, std(C.greenDark)), (cv.x0 + cv.x1) / 2, 0.15 + (i * (cv.yTop - 0.3)) / 3));
             // cooling-water pipes from the front wall down to a header at the end of the plate
-            const hx = xr + 0.55;
-            const hy = p1y - 0.15;
-            g.add(at(cylZ(0.13, dep, blue), hx, hy));
+            const p = ge.pipes;
+            g.add(at(cylZ(0.13, dep, blue), p.x, p.y));
             pipeZ.forEach((z, i) => {
-                const y0 = gyLow + 2.65 - i * 0.25;
-                const pts: Pt[] = [[xw, y0, z], [hx, y0 - 0.35, z], [hx, hy + 0.12, z]];
+                const y0 = p.y0 - (i * (p.y0 - p.y1)) / 2;
+                const pts: Pt[] = [[xw, y0, z], [p.x, y0 - 0.3, z], [p.x, p.y + 0.12, z]];
                 endPipes.push(pts);
                 g.add(pipe(pts, 0.08, blue, 0.25));
             });
-            const under: Pt[] = [[B.x1 + 0.05, p0y - 0.18, 0.8], [hx - 0.1, hy, 0.8]];
-            endPipes.push(under);
-            g.add(pipe(under, 0.07, blue));
-            ashOut = [B.x1 + 0.72, 0.3, 0];
+            ashOut = [(cv.x0 + cv.x1) / 2, cv.yTop - 0.2, 0];
         }
     }
 
@@ -1382,20 +1604,42 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     {
         const g = unit('fuel_supply', 'boiler_front');
         const f = L.fuel;
+        const fd = f.feeder;
         const chute = std(C.chute, { roughness: 0.6, metalness: 0.25 });
-        g.add(pipe([
-            [f.x, f.yTop, 0],
-            [f.x, f.yBend, 0],
-            [B.x1 + 0.1, f.yIn, 0]
-        ], 0.42, chute, 0.8));
-        // rotary feeder on top
-        g.add(at(box(1.0, 0.8, 1.0, std(C.green)), f.x, f.yTop + 0.4));
-        g.add(at(cylZ(0.28, 1.05, std(C.greenDark)), f.x, f.yTop + 0.4));
-        // red arrow pointing down
-        const arr = mesh(new THREE.ConeGeometry(0.3, 0.55, 18), std('#e23b2e', { emissive: '#a01a10', emissiveIntensity: 0.4 }));
-        arr.rotation.z = Math.PI;
-        g.add(at(arr, f.x, f.yTop + 1.3));
-        g.add(at(cylY(0.08, 0.5, std('#e23b2e')), f.x, f.yTop + 1.45));
+        const green = std(C.green);
+        const greenD = std(C.greenDark);
+        const dark = std(C.steelDark);
+        // feeder on top
+        if (fd.kind === 'box') {
+            g.add(at(box(fd.w, f.yTop - fd.yBot, fd.w, green), f.x, (f.yTop + fd.yBot) / 2));
+            g.add(at(box(fd.w + 0.12, 0.08, fd.w + 0.12, greenD), f.x, f.yTop));
+            g.add(at(cylZ(fd.w * 0.3, fd.w + 0.06, greenD), f.x, (f.yTop + fd.yBot) / 2));
+        } else if (fd.kind === 'funnel') {
+            g.add(at(cylY(f.r * 1.05, f.yTop - fd.yBot, green, 28, fd.w / 2), f.x, fd.yBot));
+            g.add(at(cylY(fd.w / 2 + 0.06, 0.08, greenD, 28), f.x, f.yTop - 0.04));
+        } else {
+            const yRib = fd.yRib ?? f.yTop;
+            const cone = fd.yBot + (yRib - fd.yBot) * 0.38;
+            g.add(at(box(fd.w, f.yTop - yRib, fd.w, green), f.x, (f.yTop + yRib) / 2));
+            g.add(at(cylZ(fd.w * 0.3, fd.w + 0.06, greenD), f.x, (f.yTop + yRib) / 2));
+            g.add(at(box(fd.w * 1.05, yRib - cone, fd.w * 1.05, green), f.x, (yRib + cone) / 2));
+            for (let i = 0; i < 4; i++) g.add(at(box(fd.w * 1.1, 0.05, fd.w * 1.1, greenD), f.x, cone + 0.1 + (i * (yRib - cone - 0.2)) / 3));
+            g.add(at(funnel(fd.w * 1.05, f.r * 1.6, cone - fd.yBot, fd.w * 1.05, f.r * 1.6, green), f.x, cone));
+        }
+        // the red chute: straight down, then angled in towards the furnace
+        const k = f.knee;
+        g.add(pipe([[f.x, fd.yBot + 0.02, 0], [f.x, f.yBend, 0], [k.x, k.y, 0]], f.r, chute, 0.35));
+        g.add(at(mesh(new THREE.SphereGeometry(f.r, 20, 12), chute), k.x, k.y));
+        g.add(at(cylY(f.r * 1.15, 0.08, std(C.frame), 24), f.x, fd.yBot - 0.06));
+        // flanged spout through the front wall
+        const ang = Math.atan2(k.y - f.yIn, k.x - frontFace);
+        const fl = box(0.1, f.r * 2.4, f.r * 2.3, dark);
+        fl.rotation.z = ang;
+        g.add(at(fl, k.x, k.y));
+        const sh = f.r * 2.1;
+        g.add(loft([frontFace - 0.12, f.yIn, sh * 0.7, sh * 0.9], [k.x, k.y, sh, sh * 1.05], std(C.casing, { roughness: 0.6 })));
+        // a hatch on the chute
+        g.add(at(box(0.08, 0.5, 0.35, dark), f.x + f.r + 0.02, (f.yBend + fd.yBot) / 2 + 0.3));
     }
 
     // ---------------------------------------------------------- flows
@@ -1417,7 +1661,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     const sdLevel = sd.y - sd.r * 0.08; // water surface in the steam drum
     {
         const fx = (B.xMid + B.x1) / 2;
-        const fanTop = L.idFan.y + L.idFan.r;
+        /** right-hand end of the part of the grate inside the furnace */
+        const gx1 = Math.min(gr.x1, frontIn - 0.1);
         const fd = L.fanDuct;
         const colIn = col.inletY;
         const inEnd = colRight - (col.kind === 'cyclone' ? 0.25 : 0.2);
@@ -1426,8 +1671,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         for (const z of [-1.6, -0.6, 0.4, 1.4]) {
             stream('flue', [
                 [fx, gyTop + 0.6, z],
-                [fx, B.y1 - 1.0, z],
-                [B.xMid - 0.3, B.y1 - 1.1, z],
+                [fx, roofY(fx) - 1.0, z],
+                [B.xMid - 0.3, Math.min(B.yTop, B.y1) - 1.1, z],
                 [B.xMid - 0.6, wd.y + wd.r + 0.9, z * 0.6],
                 [B.x0 + 1.0, wd.y + wd.r + 0.7, z * 0.6],
                 [B.x0 + 0.9, colIn, 0],
@@ -1446,19 +1691,20 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             [L.idFan.x, fanTop, 0],
             [L.idFan.x - L.idFan.r * 0.4, yFanOut, 0],
             [outFace - SD.straight, yFanOut, 0],
-            [L.chimney.x, yStackIn, 0],
-            [L.chimney.x, 0.35 + L.chimney.h, 0]
+            [ch.x, yStackIn, 0],
+            [ch.x, ch.top, 0]
         ], 40, 0.04, 0.28, 0.8, 0.08, '#d8b48a');
 
         // fuel down the chute and onto the grate
         const f = L.fuel;
-        const xa = gr.x1 - 0.4;
+        const xa = gx1 - 0.4;
         const xb = Math.max(gr.x0, B.xMid) + 0.5;
         for (const z of [-0.25, 0.25]) {
             stream('fuel', [
                 [f.x, f.yTop + 0.3, z],
                 [f.x, f.yBend, z],
-                [B.x1, f.yIn, z],
+                [f.knee.x, f.knee.y, z],
+                [frontFace - 0.2, f.yIn, z],
                 [xa, grateY(xa) + 0.18, z * 4],
                 [xb, grateY(xb) + 0.2, z * 6]
             ], 16, 0.06, 0.24, 0.7, 0.16);
@@ -1468,7 +1714,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         const nAir = 7;
         const ax0 = Math.max(gr.x0, B.xMid) + 0.4;
         for (let i = 0; i < nAir; i++) {
-            const x = ax0 + (i * (gr.x1 - 0.4 - ax0)) / (nAir - 1);
+            const x = ax0 + (i * (gx1 - 0.4 - ax0)) / (nAir - 1);
             const y = grateY(x);
             for (const z of [-1.2, 0.0, 1.2]) {
                 stream('air', [[x + 0.3, Math.max(B.yFurn + 0.15, y - 1.6), z + 0.3], [x, y - 0.1, z], [x - 0.15, y + 0.9, z * 0.8]], 3, 0.32, 0.18, 0.3, 0.06);
@@ -1478,22 +1724,15 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         // generating bank: cold water down the outer downcomer loops, steam/water mix up the riser loops
         for (const z of loopZ) {
             for (const i of [loopN - 1, loopN - 3]) {
-                curveStream('water', bankLoop(-1, i, z), 9, 0.12, 0.2);
-                curveStream('water', [...bankLoop(1, i, z)].reverse(), 8, 0.12, 0.16, '#cdeeff');
+                stream('water', bankLoop(-1, i, z), 9, 0.12, 0.2, 0.3, 0);
+                stream('water', [...bankLoop(1, i, z)].reverse(), 8, 0.12, 0.16, 0.3, 0, '#cdeeff');
             }
         }
         // furnace water walls: up the tubes, along the top header and back to the steam drum
         for (const z of wallZ) {
             for (const fr of [0.15, 0.5, 0.85]) {
                 const x = wx0 + (wx1 - wx0) * fr;
-                stream('steam', [
-                    [x, hdrBot(x), z],
-                    [x, hdrTop, z],
-                    [wx0 - 0.1, hdrTop, z],
-                    [B.xMid - 0.1, B.y1 - 0.3, z * 0.9],
-                    [sd.x + sd.r + 0.5, sd.y - 0.15, z * 0.7],
-                    [sd.x + sd.r * 0.85, sd.y - 0.1, z * 0.55]
-                ], 12, 0.1, 0.2, 0.4, 0);
+                stream('steam', [[x, hdrBot(x), z], [x, hdrTop(x), z], ...riser(z, 0)], 12, 0.1, 0.2, 0.4, 0);
             }
         }
         // feed water from the water drum to the wall headers and the grate
@@ -1527,27 +1766,8 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
         }
 
         // ---- dust: carried in with the flue gas, thrown out to the collector wall,
-        // down to the outlet valve and out through the air locks
-        const exits: Pt[][] = [];
-        {
-            const start: Pt = [coneOut.x, coneOut.y + 0.8, 0];
-            const add = (list: Pt[], p: Pt) => {
-                const last = list[list.length - 1];
-                if (!last || Math.hypot(last[0] - p[0], last[1] - p[1], last[2] - p[2]) > 1e-3) list.push(p);
-            };
-            let cur: Pt[] = [start];
-            L.airLocks.forEach((a, i) => {
-                const prev = L.airLocks[i - 1];
-                if (prev && Math.abs(prev.x - a.x) >= 0.3) {
-                    exits.push([...cur, [prev.x, 0.1, 0]]);
-                    cur = [start];
-                }
-                for (const p of lockPaths[i]) add(cur, p);
-                add(cur, [a.x, a.y - 0.34, 0]);
-            });
-            const last = L.airLocks[L.airLocks.length - 1];
-            exits.push([...cur, [last.x, 0.1, 0]]);
-        }
+        // down the cone and out through the rotary valve
+        const exits: Pt[][] = [[[coneOut.x, coneOut.y + 0.9, 0], [coneOut.x, coneOut.y + 0.02, 0]]];
         for (const z of [-0.25, 0.25]) {
             stream('dust', [
                 [B.x0 + 0.9, colIn - 0.1, z],
@@ -1569,7 +1789,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
                     const a = phase + t * Math.PI * 2 * 4;
                     pts.push([cx(y) + Math.cos(a) * rWall(y), y, Math.sin(a) * rWall(y)]);
                 }
-                pts.push([coneOut.x, col.yCone - 0.3, 0]);
+                pts.push([coneOut.x, col.yCone - 0.25, 0]);
                 curveStream('dust', pts, 16, 0.045, 0.13);
             }
             // gas spiralling down the body and cone
@@ -1600,7 +1820,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             const w = D - 0.4;
             for (const fr of [0.12, 0.37, 0.62, 0.87]) {
                 const x = gr.x0 + (gr.x1 - gr.x0) * fr;
-                stream('water', [[x, grateY(x) - 0.17, w / 2 + 0.25], [x, grateY(x) - 0.17, -w / 2 - 0.25]], 8, 0.18, 0.16, 0.1, 0);
+                stream('water', [[x, grateY(x) - 0.17, w / 2 + 0.15], [x, grateY(x) - 0.17, -w / 2 - 0.15]], 8, 0.18, 0.16, 0.1, 0);
             }
         }
         // ash falling from the grate into the pits, and from the collector
@@ -1617,7 +1837,6 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
             }
         }
         if (ashOut) stream('ash', [[gr.x1 - 0.2, grateY(gr.x1) + 0.1, 0], [B.x1 + 0.4, Math.max(ashOut[1] + 0.6, gyLow - 0.2), 0], ashOut], 5, 0.2, 0.16, 0.3, 0.12);
-        for (const e of exits) stream('ash', e, 5, 0.2, 0.15, 0.2, 0.06);
     }
     const TAIL = 2;
     const flowCount = streams.reduce((a, s) => a + s.count, 0) * (TAIL + 1);
@@ -1627,10 +1846,11 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     // ------------------------------------------------- fire
     const len = gr.x1 - gr.x0;
     const bedY = (x: number) => grateY(x) + 0.12;
-    const flameTop = Math.min(B.y1 - 1.5, gyTop + (B.y1 - B.yFurn) * 0.55);
+    const flameTop = Math.min(roofLow - 1.5, gyTop + (roofLow - B.yFurn) * 0.55);
     // the flames stay over the part of the grate inside the furnace
     const fx0 = Math.max(gr.x0, B.xMid + 0.15);
-    const fLen = gr.x1 - fx0;
+    const fx1 = Math.min(gr.x1, frontIn - 0.1);
+    const fLen = fx1 - fx0;
     const fireW = D - 0.8;
 
     // glowing coal bed lying on the grate
@@ -1695,7 +1915,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     });
 
     const fireLight = new THREE.PointLight('#ff7a1a', 30, 9, 1.6);
-    fireLight.position.set((fx0 + gr.x1) / 2, gyTop + 1.4, 0.5);
+    fireLight.position.set((fx0 + fx1) / 2, gyTop + 1.4, 0.5);
     root.add(fireLight);
     const fireLight2 = new THREE.PointLight('#ff9a3a', 14, 7, 1.8);
     fireLight2.position.set(fx0 + fLen * 0.25, gyTop + 0.8, -0.8);
@@ -1706,7 +1926,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     const smoke = new Particles(SMOKE, cloud, false);
     root.add(smoke.points);
     const smokeState = Array.from({ length: SMOKE }, (_, i) => ({ life: i / SMOKE, seed: Math.random() * 10, spin: (Math.random() - 0.5) * 1.6 }));
-    const stackTop = new THREE.Vector3(L.chimney.x, 0.35 + L.chimney.h + 0.1, 0);
+    const stackTop = new THREE.Vector3(ch.x, ch.top + 0.1, 0);
 
     const PLUME = 46;
     const plume = new Particles(PLUME, cloud, false);
@@ -1928,6 +2148,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     });
     let seeOn = true;
     let skinDark = true;
+    for (const o of wallArt) o.visible = !seeOn;
     function applySkin() {
         for (const mat of skinMats) {
             const { tone, op } = mat.userData.skin as { tone: number; op: number };
@@ -1947,6 +2168,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
     function setSeeThrough(on: boolean) {
         seeOn = on;
         applySkin();
+        for (const o of wallArt) o.visible = !on;
     }
 
     // ---------------------------------------------- flows on/off + theme
@@ -2122,7 +2344,7 @@ export function buildBoilerScene(type: GrateType): BuiltScene {
 
         // smoke climbing inside the chimney
         if (flowOn.flue) {
-            const top = 0.35 + L.chimney.h;
+            const top = ch.top;
             for (let k = 0; k < STACK; k++) {
                 const s = stackState[k];
                 s.life += dt * 0.2;

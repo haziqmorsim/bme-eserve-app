@@ -2,11 +2,13 @@
     let {
         route = '',
         tab = '',
-        hasBoiler = true
+        hasBoiler = true,
+        customer = false
     }: {
         route?: string;
         tab?: string;
         hasBoiler?: boolean;
+        customer?: boolean;
     } = $props();
 
     const n = (count: number) => Array.from({ length: count }, (_, i) => i);
@@ -312,7 +314,7 @@
                 {@render quoteHead()}
                 <div class="timeline">
                     <ol>
-                        {#each n(4) as s (s)}
+                        {#each n(3) as s (s)}
                             <li>
                                 <span class="sk dot"></span>
                                 <span class="tl-label">{@render bar('62%')}</span>
@@ -336,7 +338,6 @@
                     {@render ta(2)}
                 </label>
                 <div class="actions">
-                    {@render btn('100px', '8px 14px', '13.3333px', '1px')}
                     {@render btn('68px', '10px 18px')}
                     {@render btn('72px', '8px 14px', '13.3333px', '1px')}
                 </div>
@@ -375,6 +376,25 @@
         </section>
 
     <!-- ==================== Enquiries ==================== -->
+    {:else if route === '/app/enquiries' && customer}
+        <div class="e-head">
+            {@render h1('150px', '0')}
+            <span class="sk e-create">&nbsp;</span>
+        </div>
+        {@render searchFilter()}
+        {#each n(3) as i (i)}
+            <div class="card enquiry">
+                <div class="ehead">
+                    <strong class="ename">{@render bar('220px')}</strong>
+                    <div class="emeta">
+                        <small>{@render bar('120px')}</small>
+                        <span class="sk e-status">&nbsp;</span>
+                    </div>
+                </div>
+                <p class="message">{@render bar('100%')}<br />{@render bar('92%')}<br />{@render bar('48%')}</p>
+            </div>
+        {/each}
+
     {:else if route === '/app/enquiries'}
         {@render h1('150px')}
         {@render searchFilter()}
@@ -1572,6 +1592,28 @@
         margin: 12px 0;
         font-size: 14px;
         line-height: 1.55;
+    }
+
+    .e-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 5px 0 15px;
+    }
+
+    .e-create {
+        display: inline-block;
+        width: 152px;
+        height: 40px;
+    }
+
+    .e-status {
+        display: inline-block;
+        width: 84px;
+        height: 22px;
+        border-radius: 999px;
     }
 
     .e-actions {

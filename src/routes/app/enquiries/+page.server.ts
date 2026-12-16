@@ -1,18 +1,37 @@
-import { error } from "@sveltejs/kit";
-import type { PageServerLoad } from "./$types";
+import { error, fail } from "@sveltejs/kit";
+import type { Actions, PageServerLoad } from "./$types";
 
-import { STAFF_ROLES as STAFF } from '$lib/roles';
+import { STAFF_ROLES as STAFF, canAccessPage, isCustomerRole } from '$lib/roles';
 import { requirePage } from '$lib/page-access';
+
+type PartRef = { id: string; part_number: string; name: string };
+
+const SUBJECT_MAX = 150;
+const MESSAGE_MAX = 5000;
 
 export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => {
     const { profile } = await parent();
     requirePage(profile, 'enquiries');
-    if (!profile || !STAFF.has(profile.role)) throw error(403, 'Forbidden');
+    if (!profile) throw error(403, 'Forbidden');
+
+    // Customers only ever see the enquiries they submitted themselves.
+    if (isCustomerRole(profile.role)) {
+        const { data } = await supabase
+            .from('enquiries')
+            .select('id, subject, message, created_at, replied_at')
+            .eq('user_id', profile.id)
+            .order('created_at', { ascending: false });
+
+        const noParts: PartRef[] = [];
+        return { view: 'customer' as const, enquiries: data ?? [], parts: noParts, title: "Enquiries" };
+    }
+
+    if (!STAFF.has(profile.role)) throw error(403, 'Forbidden');
 
     const [enquiryRes, partsRes] = await Promise.all([
         supabase
             .from('enquiries')
-            .select('id, name, email, company, message, created_at, replied_at, replied_by, resolution, resolved_part_id, resolved_at')
+            .select('id, name, email, company, subject, message, source, created_at, replied_at, replied_by, resolution, resolved_part_id, resolved_at')
             .order('created_at', { ascending: false }),
         supabase
             .from('parts')
@@ -20,7 +39,6 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
             .order('part_number', { ascending: true })
     ]);
 
-    type PartRef = { id: string; part_number: string; name: string };
     const parts: PartRef[] = partsRes.data ?? [];
     const partById = new Map<string, PartRef>(parts.map((p) => [p.id, p]));
 
@@ -46,5 +64,52 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
         };
     });
 
-    return { enquiries, parts, title: "Enquiries" };
+    return { view: 'staff' as const, enquiries, parts, title: "Enquiries" };
+};
+
+export const actions: Actions = {
+    create: async ({ request, locals: { supabase, safeGetSession } }) => {
+        const { user } = await safeGetSession();
+        if (!user) return fail(401, { error: 'Your session has expired. Please sign in again.' });
+
+        const { data: profile } = await supabase
+            .from('profiles')
+            .select('id, full_name, email, company, role, pages')
+            .eq('id', user.id)
+            .maybeSingle();
+
+        if (!profile || !isCustomerRole(profile.role) || !canAccessPage(profile, 'enquiries')) {
+            return fail(403, { error: 'You cannot submit enquiries from this account.' });
+        }
+
+        const form = await request.formData();
+        const subject = String(form.get('subject') ?? '').trim();
+        const message = String(form.get('message') ?? '').trim();
+
+        if (!subject) return fail(400, { field: 'subject', error: 'Enter a subject.' });
+        if (subject.length > SUBJECT_MAX) {
+            return fail(400, { field: 'subject', error: `The subject can be up to ${SUBJECT_MAX} characters.` });
+        }
+        if (!message) return fail(400, { field: 'message', error: 'Enter your message.' });
+        if (message.length > MESSAGE_MAX) {
+            return fail(400, { field: 'message', error: `The message can be up to ${MESSAGE_MAX} characters.` });
+        }
+
+        const { error: insertErr } = await supabase.from('enquiries').insert({
+            user_id: user.id,
+            source: 'customer',
+            name: profile.full_name || profile.email || user.email || 'Customer',
+            email: profile.email || user.email,
+            company: profile.company ?? '',
+            subject,
+            message
+        });
+
+        if (insertErr) {
+            console.error('Could not save customer enquiry:', insertErr.message);
+            return fail(500, { error: 'Sorry, your enquiry could not be sent. Please try again.' });
+        }
+
+        return { success: true };
+    }
 };

@@ -14,7 +14,6 @@ interface QuoteRow {
     status: string;
     user_id: string | null;
     created_at: string;
-    acknowledged_at: string | null;
 }
 
 function esc(s: string): string {
@@ -35,21 +34,18 @@ function stamp(ts: string | null): string {
     });
 }
 
-function progressRow(label: string, ts: string | null, state: 'done' | 'todo' | 'skipped'): string {
-    const mark = state === 'done' ? '&#10003;' : state === 'skipped' ? '&ndash;' : '&#9675;';
-    const colour = state === 'done' ? '#1a7f4b' : '#8a94a0';
+function progressRow(label: string, ts: string | null): string {
     const when = ts ? ` &mdash; ${esc(stamp(ts))}` : '';
     return `<tr>
-        <td style="width:22px;color:${colour};font-weight:bold">${mark}</td>
-        <td style="color:${state === 'todo' ? '#8a94a0' : '#1C2A14'}">${label}${when}</td>
+        <td style="width:22px;color:#1a7f4b;font-weight:bold">&#10003;</td>
+        <td style="color:#1C2A14">${label}${when}</td>
     </tr>`;
 }
 
 async function notifyCustomer(
     admin: SupabaseClient,
     quote: QuoteRow,
-    kind: 'in_review' | 'closed',
-    detail: { at: string; message?: string | null; acknowledgedAt?: string | null }
+    detail: { at: string; message?: string | null }
 ): Promise<Notified> {
     if (!quote.user_id) return 'skipped';
 
@@ -66,26 +62,22 @@ async function notifyCustomer(
         const name = (profile?.full_name ?? '').trim();
         const ref = quote.reference ?? 'your request';
 
-        const heading = kind === 'closed' ? 'Your request has been closed' : 'Your request is being reviewed';
-        const lead =
-            kind === 'closed'
-                ? `Our team has completed their review of request <strong>${esc(ref)}</strong>.`
-                : `Our team has started reviewing request <strong>${esc(ref)}</strong>. We will let you know as soon as it is closed.`;
+        const heading = 'Your request has been closed';
+        const lead = `Our team has completed their review of request <strong>${esc(ref)}</strong>.`;
 
         const message = (detail.message ?? '').trim();
         const messageBlock =
-            kind === 'closed' && message
+            message
                 ? `<div style="margin:18px 0;padding:12px 14px;background:#f3f7fb;border-left:4px solid #004b8d;border-radius:4px">
                         <p style="margin:0 0 4px;font-size:12px;font-weight:bold;color:#004b8d;text-transform:uppercase;letter-spacing:.03em">Message from BME</p>
                         <p style="margin:0;white-space:pre-wrap">${esc(message)}</p>
                    </div>`
                 : '';
 
-        const ackAt = kind === 'in_review' ? detail.at : detail.acknowledgedAt ?? null;
         const progress = `<table role="presentation" cellpadding="4" cellspacing="0" style="margin:14px 0;font-size:14px">
-            ${progressRow('Submitted', quote.created_at, 'done')}
-            ${progressRow('In review', ackAt, ackAt ? 'done' : kind === 'closed' ? 'skipped' : 'todo')}
-            ${progressRow('Closed', kind === 'closed' ? detail.at : null, kind === 'closed' ? 'done' : 'todo')}
+            ${progressRow('Submitted', quote.created_at)}
+            ${progressRow('In review', quote.created_at)}
+            ${progressRow('Closed', detail.at)}
         </table>`;
 
         const html = `
@@ -99,13 +91,10 @@ async function notifyCustomer(
             <p style="color:#6b7280;font-size:12px">You are receiving this because you submitted a request in the BME e-Serve App.</p>
         </div>`;
 
-        const subject =
-            kind === 'closed'
-                ? `Your request ${ref} has been closed`
-                : `Your request ${ref} is being reviewed`;
+        const subject = `Your request ${ref} has been closed`;
 
         await sendEmail(to, subject, html, undefined, {
-            kind: kind === 'closed' ? 'quote_closed' : 'quote_in_review',
+            kind: 'quote_closed',
             relatedRef: quote.reference ?? undefined
         });
         return 'sent';
@@ -145,7 +134,7 @@ Deno.serve(async (req) => {
         }
 
         const body = await req.json();
-        const action = body.action as 'close' | 'add_action' | 'reopen' | 'acknowledge';
+        const action = body.action as 'close' | 'add_action' | 'reopen';
         const quoteId = body.quote_id;
         const actionTaken = (body.action_taken ?? '').toString().trim();
         const customerMessage = (body.customer_message ?? '').toString().trim();
@@ -156,46 +145,10 @@ Deno.serve(async (req) => {
 
         const { data: quote } = await admin
             .from('quotes')
-            .select('id, reference, status, user_id, created_at, acknowledged_at')
+            .select('id, reference, status, user_id, created_at')
             .eq('id', quoteId)
             .single();
         if (!quote) return json(404, { error: 'Request not found.' });
-
-        if (action === 'acknowledge') {
-            if (quote.status !== 'open') {
-                return json(409, { error: 'Only an open request can be marked as in review.' });
-            }
-            if (quote.acknowledged_at) {
-                return json(200, {
-                    ok: true,
-                    already: true,
-                    acknowledged_at: quote.acknowledged_at,
-                    notified: 'skipped' as Notified,
-                    staff_name: me.full_name ?? me.position ?? 'Staff'
-                });
-            }
-
-            const acknowledgedAt = new Date().toISOString();
-            const { data: updated, error: ackError } = await admin
-                .from('quotes')
-                .update({ acknowledged_at: acknowledgedAt, acknowledged_by: user.id })
-                .eq('id', quoteId)
-                .is('acknowledged_at', null)
-                .select('id');
-            if (ackError) return json(400, { error: ackError.message });
-
-            if (!updated || updated.length === 0) {
-                return json(200, { ok: true, already: true, notified: 'skipped' as Notified });
-            }
-
-            const notified = await notifyCustomer(admin, quote as QuoteRow, 'in_review', { at: acknowledgedAt });
-            return json(200, {
-                ok: true,
-                acknowledged_at: acknowledgedAt,
-                notified,
-                staff_name: me.full_name ?? me.position ?? 'Staff'
-            });
-        }
 
         if (action === 'close') {
             if (!actionTaken) return json(400, { error: 'Action Taken is required.' });
@@ -224,10 +177,9 @@ Deno.serve(async (req) => {
                 .eq('id', quoteId);
             if (closeError) return json(400, { error: closeError.message });
 
-            const notified = await notifyCustomer(admin, quote as QuoteRow, 'closed', {
+            const notified = await notifyCustomer(admin, quote as QuoteRow, {
                 at: reviewedAt,
-                message: customerMessage,
-                acknowledgedAt: quote.acknowledged_at
+                message: customerMessage
             });
 
             return json(200, {

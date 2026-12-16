@@ -1,18 +1,34 @@
 <script lang="ts">
     import { Bell } from "@lucide/svelte";
-    import { invalidateAll, goto } from "$app/navigation";
+    import { invalidateAll } from "$app/navigation";
     import type { SupabaseClient } from "@supabase/supabase-js";
     import { fly, fade } from "svelte/transition";
     import { cubicInOut } from "svelte/easing";
     import { addItem } from "$lib/stores/quote";
     import { addToast } from "$lib/stores/toast";
+    import { liveNotifications } from "$lib/stores/notification-feed";
+    import { openNotification } from "$lib/notification-links";
 
-    let { notifications = [], supabase, label = '' }: { notifications: any[]; supabase: SupabaseClient; label?: string } = $props();
+    let {
+        notifications = [],
+        supabase,
+        label = '',
+        role = null
+    }: { notifications: any[]; supabase: SupabaseClient; label?: string; role?: string | null } = $props();
 
     let open = $state(false);
     let busy = $state(false);
 
-    let unread = $derived(notifications.filter((n: any) => !n.is_read).length);
+    let items = $derived.by(() => {
+        const known = new Set(notifications.map((n: any) => n.id));
+        const fresh = $liveNotifications.filter((n: any) => !known.has(n.id));
+        if (fresh.length === 0) return notifications;
+        return [...fresh, ...notifications]
+            .sort((a: any, b: any) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
+            .slice(0, 30);
+    });
+
+    let unread = $derived(items.filter((n: any) => !n.is_read).length);
 
     function timeAgo(iso: string): string {
         const secs = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
@@ -25,8 +41,8 @@
         if (d < 7) return `${d}d ago`;
         const w = Math.floor(d / 7);
         if (w < 4) return `${w}w ago`;
-        const mo = Math.floor(d / 30);
-        if (m < 12) return `${mo}mo ago`;
+        const mo = Math.max(1, Math.floor(d / 30));
+        if (mo < 12) return `${mo}mo ago`;
         return `${Math.floor(d / 365)}y ago`;
     }
 
@@ -41,7 +57,7 @@
     async function markAllAsRead() {
         if (unread === 0) return;
         busy = true;
-        const ids = notifications.filter((n: any) => !n.is_read).map((n: any) => n.id);
+        const ids = items.filter((n: any) => !n.is_read).map((n: any) => n.id);
         await supabase.from('notifications').update({ is_read: true }).in('id', ids);
         busy = false;
         await invalidateAll();
@@ -49,22 +65,7 @@
 
     async function openItem(n: any) {
         shut();
-        if (!n.is_read) {
-            await supabase.from('notifications').update({ is_read: true }).eq('id', n.id);
-            await invalidateAll();
-        }
-        if (n.type === 'boiler_alert' && n.data?.boiler_id) {
-            goto(`/app?boiler=${n.data.boiler_id}&tab=dashboard&sub=alerts`);
-            return;
-        }
-
-        const dest =
-            n.type === 'request_reminder' || n.type === 'request_escalation' ? '/app/requests'
-            : n.type === 'enquiry_reminder' ? '/app/enquiries'
-            : n.type === 'cart_reminder' || n.type === 'quote_suggestion' ? '/app/quotes'
-            : n.type === 'data_quality' ? '/app/settings'
-            : '/app/history';
-        goto(dest);
+        await openNotification(supabase, n, role);
     }
 
     function suggestedParts(n: any): any[] {
@@ -143,10 +144,10 @@
             </div>
 
             <div class="panel-body">
-                {#if notifications.length === 0}
+                {#if items.length === 0}
                     <p class="empty">You have no notifications.</p>
                 {:else}
-                    {#each notifications as n (n.id)}
+                    {#each items as n (n.id)}
                         {#if n.type === 'quote_suggestion' && !n.response}
                             <div class="item suggestion" class:unread={!n.is_read}>
                                 <span class="item-top">

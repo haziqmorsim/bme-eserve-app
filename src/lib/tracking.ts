@@ -209,7 +209,7 @@ function scrollDepth(): number {
 function cellOf(x: number, y: number):number {
     const col = Math.min(HEAT_COLS - 1, Math.max(0, Math.floor((x / window.innerWidth) * HEAT_COLS)));
     const row = Math.min(HEAT_ROWS - 1, Math.max(0, Math.floor((y / window.innerHeight) * HEAT_ROWS)));
-    return row * HEAT_COLS * col;
+    return row * HEAT_COLS + col;
 }
 
 export function endPage(): void {

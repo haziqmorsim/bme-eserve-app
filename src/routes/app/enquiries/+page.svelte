@@ -1,7 +1,13 @@
 <script lang="ts">
-    import { Mail } from "@lucide/svelte";
+    import { Mail, Plus } from "@lucide/svelte";
     import { invalidateAll } from "$app/navigation";
+    import { page as route } from "$app/state";
+    import { tick, untrack } from "svelte";
+    import { flashCard } from "$lib/deeplink";
+    import { applyAction, enhance } from "$app/forms";
+    import type { SubmitFunction } from "@sveltejs/kit";
     import { addToast } from "$lib/stores/toast";
+    import Modal from "$lib/components/admin/Modal.svelte";
     import Pagination from "$lib/components/admin/Pagination.svelte";
     import SearchFilter from "$lib/components/SearchFilter.svelte";
     import { emptyFilters, isActive, matches } from "$lib/filters";
@@ -11,6 +17,7 @@
     let tab = $state<'unreplied' | 'replied'>('unreplied');
     let busy = $state<Set<string>>(new Set());
     let isDeveloper = $derived(data.profile?.role === 'developer');
+    let isCustomer = $derived(data.view === 'customer');
     let picking = $state<string | null>(null);
     let pickQuery = $state('');
 
@@ -23,13 +30,13 @@
     });
 
     let filtered = $derived(data.enquiries.filter((e: any) => matches(filters, {
-        search: [e.name, e.email, e.company, e.message],
+        search: [e.name, e.email, e.company, e.subject, e.message],
         date: e.created_at
     })));
 
     let unreplied = $derived(filtered.filter((e: any) => !e.replied_at));
     let replied = $derived(filtered.filter((e: any) => e.replied_at));
-    let list = $derived(tab === 'unreplied' ? unreplied : replied);
+    let list = $derived(isCustomer ? filtered : tab === 'unreplied' ? unreplied : replied);
 
     const PAGE_SIZE = 10;
     let page = $state(1);
@@ -49,6 +56,68 @@
     function when(ts: string): string {
         return new Date(ts).toLocaleString();
     }
+
+    let handledFocus = '';
+    $effect(() => {
+        const search = route.url.search;
+        const id = route.url.searchParams.get('focus');
+        if (!id || search === handledFocus) return;
+        handledFocus = search;
+        untrack(() => void focusEnquiry(id));
+    });
+
+    async function focusEnquiry(id: string) {
+        const target = data.enquiries.find((e: any) => e.id === id);
+        if (!target) {
+            addToast('That enquiry could not be found.', 'info');
+            return;
+        }
+        filters = emptyFilters();
+        if (!isCustomer) tab = target.replied_at ? 'replied' : 'unreplied';
+        await tick();
+        const at = list.findIndex((e: any) => e.id === id);
+        page = Math.floor(Math.max(0, at) / PAGE_SIZE) + 1;
+        await tick();
+        await flashCard(id);
+    }
+
+    let showCreate = $state(false);
+    let creating = $state(false);
+    let newSubject = $state('');
+    let newMessage = $state('');
+    let createErr = $state('');
+    let createField = $state('');
+
+    function openCreate() {
+        newSubject = '';
+        newMessage = '';
+        createErr = '';
+        createField = '';
+        showCreate = true;
+    }
+
+    function closeCreate() {
+        if (!creating) showCreate = false;
+    }
+
+    const submitCreate: SubmitFunction = () => {
+        creating = true;
+        createErr = '';
+        createField = '';
+        return async ({ result }) => {
+            creating = false;
+            if (result.type === 'success') {
+                showCreate = false;
+                await invalidateAll();
+                addToast('Your enquiry has been submitted.');
+            } else if (result.type === 'failure') {
+                createErr = (result.data as any)?.error ?? 'Sorry, your enquiry could not be sent. Please try again.';
+                createField = (result.data as any)?.field ?? '';
+            } else {
+                await applyAction(result);
+            }
+        };
+    };
 
     async function saveResolution(
         e: any,
@@ -107,11 +176,48 @@
     }
 </script>
 
-<h1>Enquiries</h1>
+<div class="title-row">
+    <h1>Enquiries</h1>
+    {#if isCustomer}
+        <button type="button" class="btn-primary create-btn" onclick={openCreate}>
+            <Plus size={16} /> Create Enquiry
+        </button>
+    {/if}
+</div>
 
-<SearchFilter bind:filters showStatus={false} showRegion={false} placeholder="Search by name, e-mail, company, or message..." />
+<SearchFilter
+    bind:filters
+    showStatus={false}
+    showRegion={false}
+    placeholder={isCustomer ? 'Search by subject or message...' : 'Search by name, e-mail, company, subject, or message...'} />
 
-{#if data.enquiries.length === 0}
+{#if isCustomer}
+    {#if data.enquiries.length === 0}
+        <div class="card empty">No enquiries submitted yet</div>
+    {:else if list.length === 0}
+        <div class="card empty">No enquiries matched your filters.</div>
+    {:else}
+        {#each pagedList as e (e.id)}
+            <div class="card enquiry" data-focus-id={e.id}>
+                <div class="ehead">
+                    <strong class="esubject">{e.subject || '(No subject)'}</strong>
+                    <div class="emeta">
+                        <small>{when(e.created_at)}</small>
+                        {#if e.replied_at}
+                            <span class="status closed">Replied</span>
+                        {:else}
+                            <span class="status pending">Awaiting reply</span>
+                        {/if}
+                    </div>
+                </div>
+                <p class="message">{e.message}</p>
+            </div>
+        {/each}
+        <div class="pg-wrap">
+            <Pagination total={list.length} page={curPage} pageSize={PAGE_SIZE} onpage={(p) => (page = p)} />
+        </div>
+    {/if}
+{:else if data.enquiries.length === 0}
     <div class="card empty">No enquiries have been received yet.</div>
 {:else}
     <div class="tabbar">
@@ -130,11 +236,13 @@
         </div>
     {:else}
         {#each pagedList as e (e.id)}
-            <div class="card enquiry">
+            <div class="card enquiry" data-focus-id={e.id}>
                 <div class="ehead">
-                    <div>
+                    <div class="who">
                         <strong class="ename">{e.name}</strong>
                         {#if e.company}<span class="company">{e.company}</span>{/if}
+                        {#if e.source === 'customer'}<span class="tag customer">Customer</span>{/if}
+                        {#if e.source !== 'customer'}<span class="tag guest">Guest</span>{/if}
                     </div>
                     <div class="emeta">
                         <small>{when(e.created_at)}</small>
@@ -148,6 +256,7 @@
                     </div>
                 </div>
                 <p class="email"><Mail size={14} /> {e.email}</p>
+                {#if e.subject}<p class="subject">{e.subject}</p>{/if}
                 <p class="message">{e.message}</p>
                 <div class="actions">
                     {#if !e.replied_at}
@@ -225,6 +334,40 @@
     {/if}
 {/if}
 
+{#if showCreate}
+    <Modal title="Create Enquiry" onclose={closeCreate}>
+        <form class="adm-form create-form" method="POST" action="?/create" use:enhance={submitCreate}>
+            <label class="full">
+                <span>Subject <i class="required">*</i></span>
+                <input
+                    name="subject"
+                    type="text"
+                    maxlength="150"
+                    required
+                    autocomplete="off"
+                    bind:value={newSubject}
+                    class:invalid={createField === 'subject'} />
+            </label>
+            <label class="full">
+                <span>Message <i class="required">*</i></span>
+                <textarea
+                    name="message"
+                    rows="6"
+                    maxlength="5000"
+                    required
+                    placeholder="How can we help?"
+                    bind:value={newMessage}
+                    class:invalid={createField === 'message'}></textarea>
+            </label>
+            {#if createErr}<p class="adm-err" role="alert">{createErr}</p>{/if}
+            <div class="adm-form-actions">
+                <button type="button" class="btn-ghost" onclick={closeCreate} disabled={creating}>Cancel</button>
+                <button type="submit" class="btn-primary" disabled={creating}>{creating ? 'Submitting...' : 'Submit'}</button>
+            </div>
+        </form>
+    </Modal>
+{/if}
+
 <style>
     .pg-wrap :global(.pager) {
         margin-top: 16px;
@@ -232,6 +375,100 @@
 
     h1 { 
         margin: 5px 0 15px;
+    }
+
+    .title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin: 5px 0 15px;
+    }
+
+    .title-row h1 {
+        margin: 0;
+    }
+
+    .create-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-weight: 600;
+    }
+
+    .who {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0;
+    }
+
+    .tag {
+        margin-left: 10px;
+        padding: 3px 10px;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 700;
+        line-height: 1.3;
+    }
+
+    .tag.customer {
+        background-color: #e4f3d8;
+        border-color: #c3e3ab;
+        color: #2f5e18;
+    }
+
+    .tag.guest {
+        background-color: #e7f0f8;
+        border-color: #bcd6ec;
+        color: #004b8d;
+    }
+
+    :global(:root[data-theme='dark']) .tag.customer {
+        background-color: #1e3212;
+        border-color: #2f5e18;
+        color: #9adf6c;
+    }
+
+    :global(:root[data-theme='dark']) .tag.guest {
+        background-color: #16283a;
+        border-color: #24476a;
+        color: #7cb8ea;
+    }
+
+    .esubject {
+        font-size: 16px;
+        color: var(--bme-ink);
+        overflow-wrap: anywhere;
+    }
+
+    .subject {
+        margin: 12px 0 0;
+        font-size: 14.5px;
+        font-weight: 700;
+        color: var(--bme-ink);
+        overflow-wrap: anywhere;
+    }
+
+    .subject + .message {
+        margin-top: 4px;
+    }
+
+    .required {
+        font-style: normal;
+        color: var(--bme-red);
+    }
+
+    .create-form label input,
+    .create-form label textarea {
+        margin-top: 0;
+    }
+
+    .create-form textarea {
+        resize: vertical;
+        min-height: 130px;
     }
  
     .tabbar {
@@ -296,7 +533,7 @@
         display: flex;
         flex-direction: column;
         align-items: flex-end;
-        gap: 2px;
+        gap: 5px;
         flex: 0 0 auto;
     }
  
@@ -523,6 +760,11 @@
 
         .emeta {
             align-items: flex-start;
+        }
+
+        .create-btn {
+            width: 100%;
+            justify-content: center;
         }
     }
 </style>

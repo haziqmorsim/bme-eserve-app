@@ -403,7 +403,7 @@
                 const dist = Math.max(halfW / Math.tan(hfov / 2), halfH / Math.tan(vfov / 2)) + size.z * 0.5;
                 // leave room for the toolbar along the bottom
                 homeTarget.set(center.x, center.y + 0.1, 0);
-                const dir = new THREE.Vector3(0.16, 0.24, 1).normalize();
+                const dir = new THREE.Vector3(0.16, 0.24, 1).normalize(); // camera angle
                 homePos.copy(homeTarget).addScaledVector(dir, dist * 1.1);
             }
 

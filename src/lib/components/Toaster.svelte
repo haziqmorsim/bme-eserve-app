@@ -1,6 +1,6 @@
 <script lang="ts">
     import { toasts, removeToast } from "$lib/stores/toast";
-    import { CircleCheck, CircleX, X } from "@lucide/svelte";
+    import { CircleCheck, CircleX, Info, X } from "@lucide/svelte";
     import { fly } from "svelte/transition";
 </script>
 
@@ -8,15 +8,19 @@
     {#each $toasts as toast (toast.id)}
         <div
             class="toast"
-            class:success={toast.type !== 'error'}
+            class:success={toast.type === 'success'}
             class:error={toast.type === 'error'}
+            class:info={toast.type === 'info'}
             role={toast.type === 'error' ? 'alert' : 'status'}
             transition:fly={{ y: 16, duration: 200 }}
         >
             <span class="toast-icon">
-                {#if toast.type === 'error'}<CircleX size={20} />{:else}<CircleCheck size={20} />{/if}
+                {#if toast.type === 'error'}<CircleX size={20} />{:else if toast.type === 'info'}<Info size={20} />{:else}<CircleCheck size={20} />{/if}
             </span>
             <span class="toast-msg">{toast.message}</span>
+            {#if toast.action}
+                <button class="toast-action" onclick={() => { toast.action?.run(); removeToast(toast.id); }}>{toast.action.label}</button>
+            {/if}
             <button class="toast-close" onclick={() => removeToast(toast.id)} aria-label="Close"><X size={16} /></button>
         </div>
     {/each}
@@ -68,6 +72,44 @@
 
     .toast.error .toast-icon {
         color: var(--bme-red);
+    }
+
+    .toast.info {
+        border-left-color: var(--bme-dark-blue);
+    }
+
+    .toast.info .toast-icon {
+        color: var(--bme-dark-blue);
+    }
+
+    :global(:root[data-theme='dark']) .toast.info,
+    :global(:root[data-theme='dark']) .toast.info .toast-icon {
+        border-left-color: var(--bme-light-blue);
+    }
+
+    :global(:root[data-theme='dark']) .toast.info .toast-icon {
+        color: var(--bme-light-blue);
+    }
+
+    .toast-action {
+        flex-shrink: 0;
+        background: none;
+        border: 1px solid var(--bme-border);
+        border-radius: 6px;
+        padding: 4px 10px;
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--bme-dark-blue);
+        cursor: pointer;
+    }
+
+    .toast-action:hover {
+        background: var(--bme-bg);
+    }
+
+    :global(:root[data-theme='dark']) .toast-action {
+        color: var(--bme-light-blue);
     }
 
     .toast-msg {

@@ -5,6 +5,9 @@
     import NotificationBell from "$lib/components/NotificationBell.svelte";
     import ThemeToggle from "$lib/components/ThemeToggle.svelte";
     import { userPages, isStaffRole } from "$lib/roles";
+    import { addToast } from "$lib/stores/toast";
+    import { liveNotifications } from "$lib/stores/notification-feed";
+    import { openNotification } from "$lib/notification-links";
 
     let { profile, pendingCount = 0, enquiryCount = 0, notifications = [], supabase } = $props();
     let count = $derived($quoteItems.reduce((n, i) => n + i.quantity, 0));
@@ -30,6 +33,42 @@
         }
         form.submit();
     }
+
+    $effect(() => {
+        const uid: string | undefined = profile?.id;
+        const client = supabase;
+        if (!uid || !client?.channel) return;
+
+        const seen = new Set<string>();
+        const channel = client
+            .channel(`notifications:${uid}`)
+            .on(
+                'postgres_changes',
+                { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${uid}` },
+                (payload: { new: any }) => {
+                    const row = payload.new;
+                    if (!row?.id || seen.has(row.id)) return;
+                    seen.add(row.id);
+                    liveNotifications.update((list) => (list.some((n) => n.id === row.id) ? list : [row, ...list].slice(0, 30)));
+
+                    const body = String(row.body ?? '');
+                    const short = body.length > 90 ? `${body.slice(0, 89)}…` : body;
+                    addToast(short ? `${row.title}: ${short}` : String(row.title ?? 'New notification'), 'info', 8000, {
+                        label: 'View',
+                        run: () => void openNotification(client, row, profile?.role)
+                    });
+                }
+            )
+            .subscribe((status: string) => {
+                if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                    console.warn('Live notifications are unavailable:', status);
+                }
+            });
+
+        return () => {
+            client.removeChannel(channel);
+        };
+    });
 
     let can = $derived(new Set(userPages(profile)));
     let canSettings = $derived(isStaffRole(profile?.role));
@@ -89,7 +128,7 @@
                         <UserRound size={20} />
                     </a>
                 {/if}
-                <NotificationBell {notifications} {supabase} />
+                <NotificationBell {notifications} {supabase} role={profile?.role} />
                 {#if canSettings}
                     <a class="btn-ghost" class:active={$page.url.pathname.startsWith('/app/settings')} href="/app/settings">Settings</a>
                 {/if}
@@ -153,7 +192,7 @@
                 <a href="/app/profile" class="side-link" class:active={$page.url.pathname.startsWith('/app/profile')} onclick={close}>Profile</a>
             {/if}
             <div class="side-bell">
-                <NotificationBell {notifications} {supabase} label="Notifications" />
+                <NotificationBell {notifications} {supabase} label="Notifications" role={profile?.role} />
             </div>
             {#if canSettings}
                 <a href="/app/settings" class="side-link" class:active={$page.url.pathname.startsWith('/app/settings')} onclick={close}>Settings</a>

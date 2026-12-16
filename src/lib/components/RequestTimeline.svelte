@@ -1,17 +1,15 @@
 <script lang="ts">
     let {
         createdAt,
-        acknowledgedAt = null,
         closedAt = null,
         message = null
     }: {
         createdAt: string;
-        acknowledgedAt?: string | null;
         closedAt?: string | null;
         message?: string | null;
     } = $props();
 
-    type State = 'done' | 'current' | 'todo' | 'skipped';
+    type State = 'done' | 'current' | 'todo';
     type Step = { key: string; label: string; at: string | null; state: State };
 
     function fmt(ts: string | null): string {
@@ -22,8 +20,8 @@
         const closed = !!closedAt;
         return [
             { key: 'submitted', label: 'Submitted', at: createdAt, state: 'done' },
-            { key: 'review', label: 'In review', at: createdAt, state: acknowledgedAt ? (closed ? 'done' : 'current') : closed ? 'skipped' : 'todo' },
-            { key: 'closed', label: 'Closed', at: createdAt, state: closed ? 'done' : 'todo' }
+            { key: 'review', label: 'In review', at: createdAt, state: closed ? 'done' : 'current' },
+            { key: 'closed', label: 'Closed', at: closedAt ?? null, state: closed ? 'done' : 'todo' }
         ];
     });
 
@@ -35,13 +33,11 @@
         {#each steps as s (s.key)}
             <li class={s.state} aria-current={s.state === 'current' ? 'step' : undefined}>
                 <span class="dot" aria-hidden="true">
-                    {#if s.state === 'done'}&#10003;{:else if s.state === 'skipped'}&ndash;{/if}
+                    {#if s.state === 'done'}&#10003;{/if}
                 </span>
                 <span class="label">{s.label}</span>
                 {#if s.at}
                     <time datetime={s.at} class="at">{fmt(s.at)}</time>
-                {:else if s.state === 'skipped'}
-                    <span class="at">Not needed</span>
                 {/if}
             </li>
         {/each}
@@ -90,14 +86,9 @@
         z-index: 0;
     }
 
-    li.done + li::before,
-    li.current + li::before {
+    li.done + li.done::before,
+    li.done + li.current::before {
         background: var(--bme-dark-blue);
-    }
-
-    li.done + li.todo::before,
-    li.done + li.skipped::before {
-        background: var(--bme-border);
     }
 
     .dot {
@@ -143,8 +134,7 @@
         color: var(--bme-ink);
     }
 
-    li.todo .label,
-    li.skipped .label {
+    li.todo .label {
         color: var(--bme-muted);
         font-weight: 500;
     }

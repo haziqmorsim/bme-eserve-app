@@ -9,8 +9,8 @@ function normaliseRole(r: unknown): string {
 }
 
 const ALL_PAGES = ['home', 'cart', 'history', 'profile', 'requests', 'enquiries', 'analytics', 'others'];
-const BASE_PAGES = ['home', 'cart', 'history', 'profile'];
-const STAFF_ONLY_PAGES = ['requests', 'enquiries', 'analytics'];
+const BASE_PAGES = ['home', 'cart', 'history', 'profile', 'enquiries'];
+const STAFF_ONLY_PAGES = ['requests', 'analytics'];
 function normalisePages(role: string, pages: unknown): string[] {
     const allowed = CUSTOMER_ROLES.includes(role)
         ? ALL_PAGES.filter((p) => !STAFF_ONLY_PAGES.includes(p))

@@ -49,7 +49,8 @@ Deno.serve(async (req) => {
 				type: 'enquiry_reminder',
 				quote_id: null,
 				title: `Enquiry from ${e.name} awaiting your reply`,
-				body: `This enquiry has been waiting for a reply for about ${hrs} hours.`
+				body: `This enquiry has been waiting for a reply for about ${hrs} hours.`,
+				data: { enquiry_id: e.id }
 			});
 		}
 

@@ -62,7 +62,7 @@ Promise<Recipient[]> {
 export async function notifyRecipients(
     admin: SupabaseClient, 
     recipients: Recipient[], 
-    n: { type: string; title: string, body: string; quote_id?: string | null }
+    n: { type: string; title: string, body: string; quote_id?: string | null; data?: Record<string, unknown> }
 ): Promise<void> {
     if (recipients.length === 0) return;
     const rows = recipients.map((r) => ({
@@ -70,7 +70,8 @@ export async function notifyRecipients(
         quote_id: n.quote_id ?? null, 
         type: n.type, 
         title: n.title, 
-        body: n.body
+        body: n.body,
+        data: n.data ?? {}
     }));
     await admin.from('notifications').insert(rows);
 }

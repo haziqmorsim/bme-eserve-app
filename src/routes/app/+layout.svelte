@@ -152,7 +152,7 @@
     {/if}
     <main>
         {#if showSkeleton}
-            <AppSkeleton route={dest} tab={destTab} hasBoiler={destHasBoiler} />
+            <AppSkeleton route={dest} tab={destTab} hasBoiler={destHasBoiler} customer={(data.profile?.role ?? 'customer') === 'customer'} />
         {:else}
             {@render children()}
         {/if}

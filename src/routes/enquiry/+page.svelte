@@ -10,6 +10,7 @@
     let name = $state('');
     let email = $state('');
     let company = $state('');
+    let subject = $state('');
     let message = $state('');
 
     let submitting = $state(false);
@@ -18,7 +19,7 @@
     let started = false;
     onMount(() => track('enquiry_view'));
     $effect(() => {
-        const touched = !!(name || email || company || message);
+        const touched = !!(name || email || company || subject || message);
         if (touched && !started) {
             started = true;
             track('enquiry_start');
@@ -27,7 +28,7 @@
 
     async function submitEnquiry() {
         errorMsg = '';
-        if (!name.trim() || !email.trim() || !company.trim() || !message.trim()) {
+        if (!name.trim() || !email.trim() || !company.trim() || !subject.trim() || !message.trim()) {
             errorMsg = 'Please fill in all fields.';
             return;
         }
@@ -38,6 +39,7 @@
                 name: name.trim(), 
                 email: email.trim(), 
                 company: company.trim(), 
+                subject: subject.trim(),
                 message: message.trim()
             }
         });
@@ -75,6 +77,10 @@
             <label>
                 <span>Company <i class="required">*</i></span>
                 <input type="text" bind:value={company} required autocomplete="organization" />
+            </label>
+            <label>
+                <span>Subject <i class="required">*</i></span>
+                <input type="text" bind:value={subject} required maxlength="150" autocomplete="off" />
             </label>
             <label>
                 <span>Message <i class="required">*</i></span>

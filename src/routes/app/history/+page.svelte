@@ -1,9 +1,11 @@
 <script lang="ts">
     import { invalidateAll } from "$app/navigation";
+    import { page } from "$app/state";
     import { addToast } from "$lib/stores/toast";
     import { addItem } from "$lib/stores/quote";
     import Pagination from "$lib/components/admin/Pagination.svelte";
-    import { untrack } from "svelte";
+    import { tick, untrack } from "svelte";
+    import { flashCard } from "$lib/deeplink";
     import { isActorRole, roleLabel } from "$lib/roles";
     import SearchFilter from "$lib/components/SearchFilter.svelte";
     import { emptyFilters, matches } from "$lib/filters";
@@ -256,6 +258,29 @@
         return new Date(ts).toLocaleString();
     }
 
+    let handledFocus = '';
+    $effect(() => {
+        const search = page.url.search;
+        const id = page.url.searchParams.get('focus');
+        if (!id || search === handledFocus) return;
+        handledFocus = search;
+        untrack(() => void focusRequest(id));
+    });
+
+    async function focusRequest(id: string) {
+        if (!myQuotes.some((q: any) => q.id === id)) {
+            addToast('That request could not be found.', 'error');
+            return;
+        }
+        tab = 'requests';
+        filters = emptyFilters();
+        await tick();
+        const at = filteredQuotes.findIndex((q: any) => q.id === id);
+        requestPage = Math.floor(Math.max(0, at) / PAGE_SIZE) + 1;
+        await tick();
+        await flashCard(id);
+    }
+
     function shownStatus(g: any): string {
         return g.reopened ? 'open' : (g.quote?.status ?? '');
     }
@@ -442,7 +467,7 @@
             <div class="card empty">No requests match your filters.</div>
         {:else}
             {#each pagedQuotes as q (q.id)}
-                <div class="card quote">
+                <div class="card quote" data-focus-id={q.id}>
                     <div class="qhead">
                         <div>
                             <strong>{q.reference}</strong>
@@ -453,7 +478,6 @@
 
                     <RequestTimeline
                         createdAt={q.created_at}
-                        acknowledgedAt={q.acknowledged_at}
                         closedAt={q.status === 'closed' ? (q.reviewed_at ?? q.created_at) : null}
                         message={q.customer_message}
                     />
