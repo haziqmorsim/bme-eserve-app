@@ -1,6 +1,6 @@
 import { error } from "@sveltejs/kit";
 import type { PageServerLoad } from "./$types";
-import { isActorRole } from "$lib/roles";
+import { canAccessPage, isActorRole } from "$lib/roles";
 import { requirePage } from "$lib/page-access";
 
 export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => {
@@ -13,7 +13,7 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
     if (!canClose && !isDeveloper) throw error(403, 'Only staff have access.');
 
     const COLUMNS =
-        'id, reference, status, notes, attachment_url, attachment_name, attachments, created_at, reviewed_at, acknowledged_at, user_id, quote_items(*)';
+        'id, reference, status, notes, attachment_url, attachment_name, attachments, created_at, reviewed_at, acknowledged_at, assigned_to, assigned_at, user_id, quote_items(*)';
 
     const { data: openRows } = await supabase
         .from('quotes')
@@ -69,16 +69,29 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
         }
     }
 
-    const { data: regions } = await supabase.from('regions').select('id, name').order('name');
+    const [{ data: regions }, { data: staffRows }] = await Promise.all([
+        supabase.from('regions').select('id, name').order('name'),
+        supabase.from('profiles').select('id, full_name, role, pages').eq('role', 'staff')
+    ]);
+
+    const staffName = (p: any): string => (p.full_name ?? '').trim() || 'Staff';
+    const everyStaff = staffRows ?? [];
+    const staffNames = new Map<string, string>(everyStaff.map((p: any) => [p.id, staffName(p)]));
+    const assignees = everyStaff
+        .filter((p: any) => canAccessPage(p, 'requests'))
+        .map((p: any) => ({ id: p.id as string, name: staffName(p) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
 
     const openQuotes = openList.map((q) => ({
         ...q,
         customer: profileMap[q.user_id] ?? { full_name: null, company: null, region: null },
-        approvals: approvalsMap[q.id] ?? []
+        approvals: approvalsMap[q.id] ?? [],
+        assigned_to_name: q.assigned_to ? (staffNames.get(q.assigned_to) ?? null) : null
     }));
 
     return {
         openQuotes,
+        assignees,
         regions: regions ?? [],
         canClose,
         isDeveloper,

@@ -11,6 +11,9 @@
     import Pagination from "$lib/components/admin/Pagination.svelte";
     import SearchFilter from "$lib/components/SearchFilter.svelte";
     import { emptyFilters, isActive, matches } from "$lib/filters";
+    import AssigneePicker from "$lib/components/AssigneePicker.svelte";
+    import QueueScope from "$lib/components/QueueScope.svelte";
+    import { assignErrorText, inScope, scopeCounts, type Scope } from "$lib/queue-scope";
 
     let { data } = $props();
     let filters = $state(emptyFilters());
@@ -34,8 +37,38 @@
         date: e.created_at
     })));
 
-    let unreplied = $derived(filtered.filter((e: any) => !e.replied_at));
-    let replied = $derived(filtered.filter((e: any) => e.replied_at));
+    let meId = $derived<string | null>(data.profile?.id ?? null);
+    let scope = $state<Scope>('all');
+    let assigning = $state<string | null>(null);
+    let assignedNow = $state<Record<string, string | null>>({});
+
+    function assignedOf(e: any): string | null {
+        return e.id in assignedNow ? assignedNow[e.id] : (e.assigned_to ?? null);
+    }
+
+    let counts = $derived(scopeCounts(filtered.filter((e: any) => !e.replied_at).map(assignedOf), meId));
+    let scoped = $derived(filtered.filter((e: any) => inScope(scope, assignedOf(e), meId)));
+
+    let unreplied = $derived(scoped.filter((e: any) => !e.replied_at));
+    let replied = $derived(scoped.filter((e: any) => e.replied_at));
+
+    async function assign(e: any, assignee: string | null) {
+        if (assignee === assignedOf(e)) return;
+        assigning = e.id;
+        const { error } = await data.supabase.rpc('assign_enquiry', { p_enquiry_id: e.id, p_assignee: assignee });
+        if (error) {
+            assigning = null;
+            addToast(assignErrorText(error.message), 'error');
+            return;
+        }
+
+        assignedNow[e.id] = assignee;
+        const who = assignee === meId ? 'you' : (data.assignees.find((s: any) => s.id === assignee)?.name ?? 'a colleague');
+        addToast(assignee ? `Enquiry from ${e.name} assigned to ${who}.` : `Enquiry from ${e.name} is now unassigned.`);
+        await invalidateAll();
+        delete assignedNow[e.id];
+        assigning = null;
+    }
     let list = $derived(isCustomer ? filtered : tab === 'unreplied' ? unreplied : replied);
 
     const PAGE_SIZE = 10;
@@ -73,6 +106,7 @@
             return;
         }
         filters = emptyFilters();
+        scope = 'all';
         if (!isCustomer) tab = target.replied_at ? 'replied' : 'unreplied';
         await tick();
         const at = list.findIndex((e: any) => e.id === id);
@@ -224,9 +258,16 @@
         <button class="tab" class:active={tab === 'unreplied'} onclick={() => (tab = 'unreplied')}>Unreplied ({unreplied.length})</button>
         <button class="tab" class:active={tab === 'replied'} onclick={() => (tab = 'replied')}>Replied ({replied.length})</button>
     </div>
+    {#if !isDeveloper}
+        <QueueScope bind:scope {counts} />
+    {/if}
     {#if list.length === 0}
         <div class="card empty">
-            {#if isActive(filters)}
+            {#if scope === 'mine'}
+                Nothing is assigned to you here.
+            {:else if scope === 'unassigned'}
+                No unassigned enquiries here.
+            {:else if isActive(filters)}
                 No enquiries matched your filters.
             {:else if tab === 'unreplied'}
                 No unreplied enquiries.
@@ -258,6 +299,16 @@
                 <p class="email"><Mail size={14} /> {e.email}</p>
                 {#if e.subject}<p class="subject">{e.subject}</p>{/if}
                 <p class="message">{e.message}</p>
+                {#if !e.replied_at}
+                    <AssigneePicker
+                        value={assignedOf(e)}
+                        staff={data.assignees}
+                        {meId}
+                        currentName={e.assigned_to_name}
+                        readonly={isDeveloper}
+                        busy={assigning === e.id}
+                        onassign={(id) => assign(e, id)} />
+                {/if}
                 <div class="actions">
                     {#if !e.replied_at}
                         <a

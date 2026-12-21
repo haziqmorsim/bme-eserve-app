@@ -10,6 +10,9 @@
     import { levelSince } from "$lib/sla";
     import { roleLabel } from "$lib/roles";
     import RequestTimeline from "$lib/components/RequestTimeline.svelte";
+    import AssigneePicker from "$lib/components/AssigneePicker.svelte";
+    import QueueScope from "$lib/components/QueueScope.svelte";
+    import { assignErrorText, inScope, scopeCounts, type Scope } from "$lib/queue-scope";
 
     let { data } = $props();
     let working = $state<string | null>(null);
@@ -28,12 +31,42 @@
     let source = $derived(data.openQuotes);
 
     let filters = $state(emptyFilters());
-    let filtered = $derived(source.filter((q: any) => matches(filters, {
+    let searched = $derived(source.filter((q: any) => matches(filters, {
         search: [q.reference, q.customer?.company, q.customer?.full_name],
         status: q.status,
         region: q.customer?.region,
         date: q.created_at
     })));
+
+    let meId = $derived<string | null>(data.profile?.id ?? null);
+    let scope = $state<Scope>('all');
+    let assigning = $state<string | null>(null);
+    let assignedNow = $state<Record<string, string | null>>({});
+
+    function assignedOf(q: any): string | null {
+        return q.id in assignedNow ? assignedNow[q.id] : (q.assigned_to ?? null);
+    }
+
+    let counts = $derived(scopeCounts(searched.map(assignedOf), meId));
+    let filtered = $derived(searched.filter((q: any) => inScope(scope, assignedOf(q), meId)));
+
+    async function assign(q: any, assignee: string | null) {
+        if (assignee === assignedOf(q)) return;
+        assigning = q.id;
+        const { error } = await data.supabase.rpc('assign_request', { p_quote_id: q.id, p_assignee: assignee });
+        if (error) {
+            assigning = null;
+            addToast(assignErrorText(error.message), 'error');
+            return;
+        }
+
+        assignedNow[q.id] = assignee;
+        const who = assignee === meId ? 'you' : (data.assignees.find((s: any) => s.id === assignee)?.name ?? 'a colleague');
+        addToast(assignee ? `${q.reference} assigned to ${who}.` : `${q.reference} is now unassigned.`);
+        await invalidateAll();
+        delete assignedNow[q.id];
+        assigning = null;
+    }
 
     let handledFocus = '';
     $effect(() => {
@@ -50,6 +83,7 @@
             return;
         }
         filters = emptyFilters();
+        scope = 'all';
         await tick();
         await flashCard(id);
     }
@@ -106,10 +140,22 @@
 
 <SearchFilter bind:filters regions={data.regions} showStatus={false} placeholder="Search by reference or customer..." />
 
+{#if data.canClose && source.length > 0}
+    <QueueScope bind:scope {counts} />
+{/if}
+
 {#if source.length === 0}
     <div class="card empty">No requests are awaiting action.</div>
 {:else if filtered.length === 0}
-    <div class="card empty">No requests match your filters.</div>
+    <div class="card empty">
+        {#if scope === 'mine' && searched.length > 0}
+            Nothing is assigned to you.
+        {:else if scope === 'unassigned' && searched.length > 0}
+            Every matching request is assigned.
+        {:else}
+            No requests match your filters.
+        {/if}
+    </div>
 {:else}
     {#each filtered as q (q.id)}
         <div class="card quote" data-focus-id={q.id}>
@@ -132,6 +178,15 @@
                     <span>Unknown customer</span>
                 {/if}
             </div>
+
+            <AssigneePicker
+                value={assignedOf(q)}
+                staff={data.assignees}
+                {meId}
+                currentName={q.assigned_to_name}
+                readonly={!data.canClose}
+                busy={assigning === q.id}
+                onassign={(id) => assign(q, id)} />
 
             <table>
                 <thead>

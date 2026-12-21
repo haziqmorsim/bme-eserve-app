@@ -25,6 +25,7 @@
         '/app/analytics/training-data',
         '/app/analytics/service-records',
         '/app/analytics/email-log',
+        '/app/analytics/response-times',
         '/app/analytics/audit-log'
     ];
     let analyticsPage = $derived(
@@ -60,6 +61,23 @@
 
 {#snippet btn(w: string, pad: string = '10px 18px', fs: string = '13.3333px', border: string = '0')}
     <span class="sk btn" style:padding={pad} style:font-size={fs} style:width={w} style:border-width={border}>&nbsp;</span>
+{/snippet}
+
+{#snippet scopeRow()}
+    <div style="display:flex;align-items:center;gap:8px;margin:4px 0 14px;height:30px">
+        {@render bar('36px')}
+        {#each [92, 110, 112] as w, i (i)}
+            <span class="sk" style:width={`${w}px`} style="display:inline-block;height:30px;border-radius:999px">&nbsp;</span>
+        {/each}
+    </div>
+{/snippet}
+
+{#snippet assignRow()}
+    <div style="display:flex;align-items:center;gap:10px;min-height:36px;margin-top:12px">
+        {@render bar('76px')}
+        <span class="sk" style="display:inline-block;width:200px;height:34px">&nbsp;</span>
+        <span class="sk" style="display:inline-block;width:104px;height:30px">&nbsp;</span>
+    </div>
 {/snippet}
 
 {#snippet tabs(widths: number[], pad: string = '9px 22px', fs: string = '13.3333px', mb: string = '20px')}
@@ -309,6 +327,7 @@
     {:else if route === '/app/requests'}
         {@render h1('140px')}
         {@render searchFilter()}
+        {@render scopeRow()}
         {#each n(2) as i (i)}
             <div class="card quote">
                 {@render quoteHead()}
@@ -327,6 +346,7 @@
                     <p>{@render bar('220px')}</p>
                     <p>{@render bar('170px')}</p>
                 </div>
+                {@render assignRow()}
                 {@render quoteTable(3)}
                 <label class="action-field">
                     <p class="field-label">{@render bar('110px')}</p>
@@ -399,6 +419,7 @@
         {@render h1('150px')}
         {@render searchFilter()}
         {@render tabs([150, 130], '9px 20px', '13.3333px', '16px')}
+        {@render scopeRow()}
         {#each n(3) as i (i)}
             <div class="card enquiry">
                 <div class="ehead">
@@ -410,6 +431,7 @@
                 </div>
                 <p class="email">{@render bar('190px')}</p>
                 <p class="message">{@render bar('100%')}<br />{@render bar('92%')}<br />{@render bar('48%')}</p>
+                {@render assignRow()}
                 <div class="actions e-actions">
                     <span class="sk reply">&nbsp;</span>
                     <span class="sk mark-btn">&nbsp;</span>
@@ -576,6 +598,54 @@
                         <p class="hint">{@render bar('84%')}</p>
                     </div>
                 {/each}
+            </div>
+
+        {:else if analyticsPage === '/app/analytics/response-times'}
+            <div class="rt-ranges">
+                {#each [112, 112, 124, 78] as w, i (i)}
+                    <span class="sk rt-pill" style:width={`${w}px`}></span>
+                {/each}
+            </div>
+            <div class="cr-stats">
+                {#each n(4) as i (i)}
+                    <div class="card cr-stat">
+                        <span class="cr-l">{@render bar('62%')}</span>
+                        <span class="cr-v">{@render bar('36%')}</span>
+                        <span class="cr-s">{@render bar('70%')}</span>
+                    </div>
+                {/each}
+            </div>
+            <div class="grid2">
+                {#each n(2) as k (k)}
+                    <div class="card section">
+                        <h2>{@render bar('72%')}</h2>
+                        <div class="sk split"></div>
+                        <div class="legend rt-legend"><span>{@render bar('120px')}</span><span>{@render bar('120px')}</span><span>{@render bar('120px')}</span><span>{@render bar('120px')}</span></div>
+                    </div>
+                {/each}
+            </div>
+            <div class="card section">
+                <h2>{@render bar('150px')}</h2>
+                <p class="hint rt-hint">{@render bar('80%')}</p>
+                <div class="sk ua-chart rt-chart"></div>
+            </div>
+            <div class="card section">
+                <h2>{@render bar('170px')}</h2>
+                <p class="hint rt-hint">{@render bar('84%')}</p>
+                <div class="rt-table">
+                    <div class="rt-th"></div>
+                    {#each n(4) as i (i)}
+                        <div class="rt-tr">
+                            <span>{@render bar('120px')}</span>
+                            <span class="rt-cells">{@render bar('60%')}</span>
+                        </div>
+                    {/each}
+                </div>
+                <div class="rt-notes">
+                    {#each [62, 44, 52, 58] as w, i (i)}
+                        <p>{@render bar(`${w}%`)}</p>
+                    {/each}
+                </div>
             </div>
 
         {:else if analyticsPage === '/app/analytics/user-activities'}
@@ -2093,6 +2163,66 @@
     .ua-chart {
         height: 200px;
         border-radius: 8px;
+    }
+
+    /* response times */
+    .rt-ranges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 14px;
+    }
+
+    .rt-pill {
+        display: inline-block;
+        height: 30px;
+        border-radius: 999px;
+    }
+
+    .rt-hint {
+        margin: 0 0 12px;
+    }
+
+    .rt-legend {
+        flex-wrap: wrap;
+        gap: 6px 18px;
+    }
+
+    .rt-chart {
+        height: 221px;
+    }
+
+    .rt-th {
+        height: 54px;
+    }
+
+    .rt-notes {
+        margin-top: 12px;
+        font-size: 12.5px;
+    }
+
+    .rt-notes p {
+        margin: 0 0 3px;
+    }
+
+    .rt-table {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .rt-tr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 36px;
+        border-top: 1px solid var(--bme-border);
+    }
+
+    .rt-cells {
+        flex: 1;
+        text-align: right;
+        padding-left: 24px;
     }
 
     /* forecasts */

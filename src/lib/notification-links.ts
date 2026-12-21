@@ -1,6 +1,6 @@
-import { goto, invalidateAll } from "$app/navigation";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import { isStaffRole } from "./roles";
+import { goto, invalidateAll } from '$app/navigation';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { isStaffRole } from '$lib/roles';
 
 export type NotificationLike = {
     id: string;
@@ -25,6 +25,8 @@ export function notificationHref(n: NotificationLike, role: string | null | unde
             return focusUrl(staff ? '/app/requests' : '/app/history', n.quote_id);
         case 'request_reminder':
         case 'request_escalation':
+        case 'request_assigned':
+        case 'request_reassigned':
             return focusUrl('/app/requests', n.quote_id);
         case 'in_review':
         case 'closed':
@@ -32,6 +34,8 @@ export function notificationHref(n: NotificationLike, role: string | null | unde
         case 'enquiry_submitted':
         case 'enquiry_replied':
         case 'enquiry_marked_replied':
+        case 'enquiry_assigned':
+        case 'enquiry_reassigned':
         case 'enquiry_reminder':
             return focusUrl('/app/enquiries', d.enquiry_id);
         case 'cart_reminder':

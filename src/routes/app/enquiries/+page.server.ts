@@ -14,7 +14,6 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
     requirePage(profile, 'enquiries');
     if (!profile) throw error(403, 'Forbidden');
 
-    // Customers only ever see the enquiries they submitted themselves.
     if (isCustomerRole(profile.role)) {
         const { data } = await supabase
             .from('enquiries')
@@ -23,21 +22,31 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
             .order('created_at', { ascending: false });
 
         const noParts: PartRef[] = [];
-        return { view: 'customer' as const, enquiries: data ?? [], parts: noParts, title: "Enquiries" };
+        const noAssignees: { id: string; name: string }[] = [];
+        return { view: 'customer' as const, enquiries: data ?? [], parts: noParts, assignees: noAssignees, title: "Enquiries" };
     }
 
     if (!STAFF.has(profile.role)) throw error(403, 'Forbidden');
 
-    const [enquiryRes, partsRes] = await Promise.all([
+    const [enquiryRes, partsRes, staffRes] = await Promise.all([
         supabase
             .from('enquiries')
-            .select('id, name, email, company, subject, message, source, created_at, replied_at, replied_by, resolution, resolved_part_id, resolved_at')
+            .select('id, name, email, company, subject, message, source, created_at, replied_at, replied_by, assigned_to, assigned_at, resolution, resolved_part_id, resolved_at')
             .order('created_at', { ascending: false }),
         supabase
             .from('parts')
             .select('id, part_number, name')
-            .order('part_number', { ascending: true })
+            .order('part_number', { ascending: true }),
+        supabase.from('profiles').select('id, full_name, role, pages').eq('role', 'staff')
     ]);
+
+    const staffName = (p: any): string => (p.full_name ?? '').trim() || 'Staff';
+    const everyStaff = staffRes.data ?? [];
+    const staffNames = new Map<string, string>(everyStaff.map((p: any) => [p.id, staffName(p)]));
+    const assignees = everyStaff
+        .filter((p: any) => canAccessPage(p, 'enquiries'))
+        .map((p: any) => ({ id: p.id as string, name: staffName(p) }))
+        .sort((a, b) => a.name.localeCompare(b.name));
 
     const parts: PartRef[] = partsRes.data ?? [];
     const partById = new Map<string, PartRef>(parts.map((p) => [p.id, p]));
@@ -60,11 +69,12 @@ export const load: PageServerLoad = async ({ parent, locals: { supabase } }) => 
             ...e,
             resolved_part_number: part?.part_number ?? null,
             resolved_part_name: part?.name ?? null,
-            replied_by_name: (e.replied_by ? replierNames[e.replied_by] : null) ?? null
+            replied_by_name: (e.replied_by ? replierNames[e.replied_by] : null) ?? null,
+            assigned_to_name: e.assigned_to ? (staffNames.get(e.assigned_to) ?? null) : null
         };
     });
 
-    return { view: 'staff' as const, enquiries, parts, title: "Enquiries" };
+    return { view: 'staff' as const, enquiries, parts, assignees, title: "Enquiries" };
 };
 
 export const actions: Actions = {

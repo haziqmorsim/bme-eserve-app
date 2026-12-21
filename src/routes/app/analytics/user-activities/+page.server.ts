@@ -52,6 +52,7 @@ const PAGE_LABELS: Record<string, string> = {
     '/app/analytics/customer-requests': 'Customer Requests',
     '/app/analytics/user-activities': 'User Activities',
     '/app/analytics/email-log': 'E-mail Deliveries',
+    '/app/analytics/response-times': 'Response Times',
     '/app/analytics/forecasts': 'Forecasts',
     '/app/analytics/service-records': 'Service Records',
     '/app/analytics/suggestions': 'Suggestion Reviews',

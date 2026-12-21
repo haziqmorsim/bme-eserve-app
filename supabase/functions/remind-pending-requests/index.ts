@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
 
 		const { data: quotes } = await admin
 			.from('quotes')
-			.select('id, reference, created_at, reminder_sent_at')
+			.select('id, reference, created_at, reminder_sent_at, assigned_to')
 			.eq('status', 'open');
 
 		const open = quotes ?? [];
@@ -75,7 +75,8 @@ Deno.serve(async (req) => {
 		for (const q of overdue) {
 			const since = lastActivity[q.id] ?? q.created_at;
 			const hrs = hoursBetween(since, now);
-			await notifyRecipients(admin, staff, {
+			const assignee = staff.filter((s) => s.id === q.assigned_to);
+			await notifyRecipients(admin, assignee.length ? assignee : staff, {
 				type: 'request_reminder',
 				quote_id: q.id,
 				title: `Request ${q.reference} awaiting action`,

@@ -7,7 +7,7 @@
 
 	let { data } = $props();
 
-	const PAGE_SIZE = 25;
+	const PAGE_SIZE = 20;
 
 	type Group = 'all' | 'user' | 'setting' | 'catalogue' | 'faq';
 	const GROUPS: { key: Group; label: string; types: string[] | null }[] = [
@@ -460,6 +460,7 @@
 	}
 
 	.details {
+		margin-bottom: 20px;
 		padding: 10px 12px;
 		background: var(--bme-surface-2);
 		border: 1px solid var(--bme-border);

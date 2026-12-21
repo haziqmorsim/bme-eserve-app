@@ -30,7 +30,7 @@ Deno.serve(async (req) => {
 
 		const { data: enquiries } = await admin
 			.from('enquiries')
-			.select('id, name, email, company, created_at, replied_at, reminder_sent_at')
+			.select('id, name, email, company, created_at, replied_at, reminder_sent_at, assigned_to')
 			.is('replied_at', null)
 			.is('reminder_sent_at', null)
 			.lte('created_at', hoursAgoIso(threshold))
@@ -45,7 +45,8 @@ Deno.serve(async (req) => {
 
 		for (const e of overdue) {
 			const hrs = hoursBetween(e.created_at, now);
-			await notifyRecipients(admin, admins, {
+			const assignee = admins.filter((a) => a.id === e.assigned_to);
+			await notifyRecipients(admin, assignee.length ? assignee : admins, {
 				type: 'enquiry_reminder',
 				quote_id: null,
 				title: `Enquiry from ${e.name} awaiting your reply`,

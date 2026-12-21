@@ -68,8 +68,10 @@
         return out;
     }
 
+    let hasChanges = $derived(changedRows().length > 0);
+
     $effect(() => {
-        dirty = changedRows().length > 0;
+        dirty = hasChanges;
     });
 
     let updatedAt = $derived.by(() => {
@@ -158,16 +160,12 @@
     }
 
     async function save() {
+        if (!hasChanges) return;
         if (!validate()) return;
         busy = true;
         err = '';
 
         const changed = changedRows();
-        if (changed.length === 0) {
-            busy = false;
-            addToast('No changes to save', 'error');
-            return;
-        }
 
         for (const key of changed) {
             const value = (form[key] ?? '').trim();
@@ -183,12 +181,6 @@
         logAction('general_settings_updated');
         addToast('Settings saved successfully.');
         await invalidateAll();
-    }
-
-    function reset() {
-        form = initial();
-        err = '';
-        fieldErr = {};
     }
 
     function toggleAnnouncement(e: Event) {
@@ -448,8 +440,7 @@
 
     <div class="gen-actions">
         {#if updatedAt}<span class="gen-stamp">Last updated: {updatedAt}</span>{/if}
-        <button class="btn-ghost" onclick={reset} disabled={busy}>Reset</button>
-        <button class="btn-primary" onclick={save} disabled={busy}>{busy ? 'Saving...' : 'Save Changes'}</button>
+        <button class="btn-primary" onclick={save} disabled={busy || !hasChanges}>{busy ? 'Saving...' : 'Save Changes'}</button>
     </div>
 </div>
 

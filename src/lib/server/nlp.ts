@@ -146,6 +146,7 @@ const FALLBACK_PAGES: Array<{ key: string; line: string; subs?: string[] }> = [
             '[Customer Requests](/app/analytics/customer-requests): quotation request statistics.',
             '[Demand Forecasts](/app/analytics/forecasts): projected monthly demand per project and predicted replacements (weekly estimates).',
             '[E-mail Deliveries](/app/analytics/email-log): whether app e-mails were sent.',
+            '[Response Times](/app/analytics/response-times): how fast requests are closed and enquiries replied to, per staff member, with a weekly trend.',
             '[Service Records](/app/analytics/service-records): parts replaced, repaired or inspected on customer boilers; Add service record.',
             '[Suggestion Reviews](/app/analytics/suggestions): confirm or correct the part the assistant suggested.',
             '[Training Data](/app/analytics/training-data): labelled data and the assistant\'s current accuracy.',
