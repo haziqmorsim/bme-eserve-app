@@ -281,7 +281,8 @@
 		<span class="legend">
 			Disclaimer: The 3D boiler view is based on the generic design of each boiler type, not the actual design.
 		<br>
-			Drag to rotate, right-drag to move, scroll to zoom. Click a section on the boiler or in the list to see its components and spare parts.
+			<span class="mouse-only">Drag to rotate, right-drag to move, scroll to zoom. Click a section on the boiler or in the list to see its components and spare parts.</span>
+			<span class="touch-only">Swipe sideways to rotate, pinch to zoom. Tap a section on the boiler or in the list to see its components and spare parts.</span>
 		</span>
 	</div>
 

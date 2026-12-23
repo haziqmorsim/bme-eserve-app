@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stackable } from '$lib/actions/stackable';
 	import SearchFilter from '$lib/components/SearchFilter.svelte';
 	import Pagination from '$lib/components/admin/Pagination.svelte';
 	import Modal from '$lib/components/admin/Modal.svelte';
@@ -159,7 +160,7 @@
 		</div>
 	{:else}
 		<div class="card table-wrap">
-			<table>
+			<table use:stackable={{ title: 3 }}>
 				<thead>
 					<tr>
 						<th>When</th>

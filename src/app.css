@@ -713,3 +713,324 @@ label input, label select, label textarea {
 		scroll-behavior: auto !important;
 	}
 }
+
+.touch-only {
+	display: none !important;
+}
+
+@media (pointer: coarse) {
+	.mouse-only {
+		display: none !important;
+	}
+
+	.touch-only {
+		display: inline !important;
+	}
+}
+
+@media (max-width: 768px) {
+	:root {
+		--topbar-h: calc(56px + env(safe-area-inset-top, 0px));
+	}
+
+	:root:has(.bottom-nav) {
+		--nav-offset: calc(60px + env(safe-area-inset-bottom, 0px));
+	}
+
+	html {
+		scroll-padding: var(--topbar-h) 0 var(--nav-offset, 0px);
+	}
+
+	body {
+		padding-left: env(safe-area-inset-left, 0px);
+		padding-right: env(safe-area-inset-right, 0px);
+	}
+
+	input:not([type='checkbox']):not([type='radio']):not([type='range']),
+	select,
+	textarea {
+		font-size: 16px !important;
+	}
+
+	input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+	select {
+		min-height: 44px;
+	}
+
+	input[type='checkbox'],
+	input[type='radio'] {
+		min-width: 18px;
+		min-height: 18px;
+	}
+
+	.btn-primary,
+	.btn-ghost,
+	.btn-danger,
+	.adm-link {
+		min-height: 40px;
+	}
+
+	.pg-btn,
+	.pg-ellipsis {
+		min-width: 40px;
+		height: 40px;
+	}
+
+	.modal-x {
+		width: 40px;
+		height: 40px;
+		margin: -8px -10px -8px 0;
+	}
+
+	.modal-overlay {
+		place-items: end center;
+		padding: 0;
+	}
+
+	.modal-overlay > .modal-panel.modal-panel {
+		max-width: 100%;
+		max-height: 92dvh;
+		border-radius: 16px 16px 0 0;
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+	}
+
+	.modal-body,
+	.modal-confirm {
+		padding: 16px;
+		overscroll-behavior: contain;
+	}
+
+	.modal-actions > button,
+	.adm-form-actions > button {
+		flex: 1;
+		min-height: 44px;
+	}
+}
+
+@media (max-width: 768px) {
+	table[data-stack][data-stack] {
+		display: block;
+		width: 100%;
+		min-width: 0;
+		overflow: visible;
+		white-space: normal;
+		background: transparent;
+	}
+
+	table[data-stack][data-stack] tbody {
+		display: block;
+		width: 100%;
+	}
+
+	table[data-stack][data-stack] thead,
+	table[data-stack][data-stack] thead tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		width: 100%;
+	}
+
+	table[data-stack][data-stack] thead tr:not(:has(button, input)),
+	table[data-stack][data-stack] thead th:not(:has(button, input)) {
+		display: none;
+	}
+
+	table[data-stack][data-stack] thead:has(button, input) {
+		margin-bottom: 10px;
+	}
+
+	table[data-stack][data-stack] thead th {
+		display: flex;
+		align-items: center;
+		width: auto !important;
+		padding: 0;
+		border: none;
+		background: transparent;
+		text-align: left;
+	}
+
+	table[data-stack][data-stack] thead th button {
+		min-height: 36px;
+		padding: 6px 10px;
+		border: 1px solid var(--bme-border);
+		border-radius: 999px;
+		background: var(--bme-surface);
+		white-space: nowrap;
+	}
+
+	table[data-stack][data-stack] thead th:has(input[type='checkbox']) {
+		gap: 8px;
+		min-height: 36px;
+		padding: 0 4px;
+	}
+
+	table[data-stack][data-stack] thead th:has(input[type='checkbox'])::after {
+		content: 'All';
+		font-size: 12px;
+		font-weight: 600;
+	}
+
+	table[data-stack][data-stack] tbody tr {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		margin-bottom: 10px;
+		padding: 12px;
+		border: 1px solid var(--bme-border);
+		border-radius: 10px;
+	}
+
+	table[data-stack][data-stack] tbody tr:last-child {
+		margin-bottom: 0;
+	}
+
+	table[data-stack][data-stack] tbody td {
+		display: block;
+		width: auto !important;
+		max-width: none;
+		min-width: 0;
+		padding: 0;
+		border: none;
+		background: transparent;
+		text-align: left !important;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	table[data-stack][data-stack] tbody td::before {
+		content: attr(data-label);
+		color: var(--bme-muted);
+		font-size: 11px;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.02em;
+	}
+
+	table[data-stack][data-stack] tbody td[data-label='']::before,
+	table[data-stack][data-stack] tbody td[data-role='title']::before,
+	table[data-stack][data-stack] tbody td[data-role='actions']::before {
+		content: none;
+	}
+
+	table[data-stack][data-stack] tbody td[data-role='title'] {
+		order: -1;
+		font-size: 15px;
+		font-weight: 700;
+	}
+
+	table[data-stack][data-stack] tbody td[data-role='check'] {
+		position: absolute;
+		top: 12px;
+		right: 12px;
+	}
+
+	table[data-stack][data-stack] tbody tr:has(> td[data-role='check']) > td[data-role='title'] {
+		padding-right: 36px;
+	}
+
+	table[data-stack][data-stack] tbody td[data-role='actions'] {
+		order: 1;
+		margin-top: 6px;
+	}
+
+	table[data-stack][data-stack] .adm-actions {
+		justify-content: stretch;
+	}
+
+	table[data-stack][data-stack] .adm-actions > * {
+		flex: 1;
+	}
+
+	table[data-stack='rows'][data-stack] tbody td:not([data-role]) {
+		position: relative;
+		min-height: 20px;
+		padding-left: 38%;
+	}
+
+	table[data-stack='rows'][data-stack] tbody td:not([data-role])::before {
+		position: absolute;
+		left: 0;
+		top: 2px;
+		width: 35%;
+	}
+
+	table[data-stack='grid'][data-stack] tbody tr {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 10px 8px;
+	}
+
+	table[data-stack='grid'][data-stack] tbody td:not([data-role])::before {
+		display: block;
+		margin-bottom: 2px;
+	}
+
+	table[data-stack='grid'][data-stack] tbody td[data-role='title'],
+	table[data-stack='grid'][data-stack] tbody td[data-role='actions'],
+	table[data-stack='grid'][data-stack] tbody td[data-role='full'] {
+		grid-column: 1 / -1;
+	}
+
+	table.parts-list.parts-list {
+		display: block;
+		width: 100%;
+		overflow: visible;
+		white-space: normal;
+	}
+
+	table.parts-list.parts-list thead {
+		display: none;
+	}
+
+	table.parts-list.parts-list tbody {
+		display: block;
+	}
+
+	table.parts-list.parts-list tr {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: 2px 12px;
+		padding: 8px 0;
+		border-bottom: 1px solid var(--bme-border);
+	}
+
+	table.parts-list.parts-list td {
+		padding: 0;
+		border: none;
+		text-align: left;
+		overflow-wrap: anywhere;
+	}
+
+	table.parts-list.parts-list td:nth-child(2) {
+		grid-area: 1 / 1;
+		font-weight: 600;
+	}
+
+	table.parts-list.parts-list td:nth-child(4) {
+		grid-area: 1 / 2;
+		text-align: right;
+		font-weight: 700;
+	}
+
+	table.parts-list.parts-list td:nth-child(4)::before {
+		content: '\00d7';
+		margin-right: 2px;
+		color: var(--bme-muted);
+		font-weight: 400;
+	}
+
+	table.parts-list.parts-list td:nth-child(1) {
+		grid-area: 2 / 1;
+		color: var(--bme-muted);
+		font-size: 12.5px;
+	}
+
+	table.parts-list.parts-list td:nth-child(3) {
+		grid-area: 2 / 2;
+		text-align: right;
+		color: var(--bme-muted);
+		font-size: 12.5px;
+	}
+}

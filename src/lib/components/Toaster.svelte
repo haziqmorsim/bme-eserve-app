@@ -143,5 +143,9 @@
         .toast {
             min-width: 0;
         }
+
+        :global(:root:has(.topbar)) .toaster {
+            top: calc(var(--topbar-h) + 8px);
+        }
     }
 </style>

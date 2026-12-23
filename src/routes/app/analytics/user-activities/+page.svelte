@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stackable } from '$lib/actions/stackable';
 	import SearchFilter from '$lib/components/SearchFilter.svelte';
 	import Pagination from '$lib/components/admin/Pagination.svelte';
 	import StackedColumns from '$lib/components/analytics/StackedColumns.svelte';
@@ -165,7 +166,7 @@
 			<p class="hint">No page visits recorded yet.</p>
 		{:else}
 			<div class="tbl-wrap">
-				<table class="eng">
+				<table class="eng" use:stackable={{ layout: 'grid' }}>
 					<thead>
 						<tr>
 							<th>Page</th>
@@ -913,6 +914,12 @@
 
 		.steps li {
 			grid-template-columns: 10px 58px 1fr;
+		}
+	}
+
+	@media (max-width: 768px) {
+		.tbl-btn {
+			min-height: 40px;
 		}
 	}
 </style>

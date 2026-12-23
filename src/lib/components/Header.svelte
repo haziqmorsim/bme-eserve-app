@@ -1,21 +1,35 @@
 <script lang="ts">
     import { page } from "$app/stores";
     import { quoteItems } from "$lib/stores/quote";
-    import { Menu, X, UserRound } from "@lucide/svelte";
+    import {
+        Menu,
+        X,
+        UserRound,
+        House,
+        ShoppingCart,
+        History,
+        ClipboardList,
+        MessageSquare,
+        ChartColumn,
+        FileText,
+        Settings,
+        LogOut,
+        Headset
+    } from "@lucide/svelte";
+    import { fly, fade } from "svelte/transition";
+    import { chatOpen } from "$lib/stores/chat";
     import NotificationBell from "$lib/components/NotificationBell.svelte";
     import ThemeToggle from "$lib/components/ThemeToggle.svelte";
-    import { userPages, isStaffRole } from "$lib/roles";
+    import { userPages, isStaffRole, PAGE_OPTIONS, type PageKey } from "$lib/roles";
     import { addToast } from "$lib/stores/toast";
     import { liveNotifications } from "$lib/stores/notification-feed";
     import { openNotification } from "$lib/notification-links";
 
-    let { profile, pendingCount = 0, enquiryCount = 0, notifications = [], supabase } = $props();
+    let { profile, pendingCount = 0, enquiryCount = 0, notifications = [], supabase, chatEnabled = false } = $props();
     let count = $derived($quoteItems.reduce((n, i) => n + i.quantity, 0));
 
     let open = $state(false);
     const close = () => (open = false);
-
-    let hasBadge = $derived(count > 0 || pendingCount > 0 || enquiryCount > 0);
 
     async function endChatThenLogout(e: SubmitEvent) {
         e.preventDefault();
@@ -72,7 +86,48 @@
 
     let can = $derived(new Set(userPages(profile)));
     let canSettings = $derived(isStaffRole(profile?.role));
+
+    const ICONS: Record<PageKey, typeof House> = {
+        home: House,
+        cart: ShoppingCart,
+        history: History,
+        profile: UserRound,
+        requests: ClipboardList,
+        enquiries: MessageSquare,
+        analytics: ChartColumn,
+        others: FileText
+    };
+    const STAFF_TABS: PageKey[] = ['home', 'requests', 'enquiries', 'history', 'cart', 'analytics', 'others'];
+    const CUSTOMER_TABS: PageKey[] = ['home', 'cart', 'history', 'enquiries', 'others', 'analytics'];
+
+    let tabKeys = $derived((canSettings ? STAFF_TABS : CUSTOMER_TABS).filter((k) => can.has(k)).slice(0, 4));
+    let tabs = $derived(tabKeys.map((k) => PAGE_OPTIONS.find((p) => p.key === k)!));
+    let morePages = $derived(PAGE_OPTIONS.filter((p) => p.key !== 'profile' && can.has(p.key) && !tabKeys.includes(p.key)));
+
+    function badgeFor(key: PageKey): number {
+        if (key === 'cart') return count;
+        if (key === 'requests') return pendingCount;
+        if (key === 'enquiries') return enquiryCount;
+        return 0;
+    }
+
+    function isCurrent(href: string): boolean {
+        const path = $page.url.pathname;
+        return href === '/app' ? path === '/app' : path === href || path.startsWith(`${href}/`);
+    }
+
+    let moreHasBadge = $derived(morePages.some((p) => badgeFor(p.key) > 0));
+    let moreActive = $derived(
+        morePages.some((p) => isCurrent(p.href)) || isCurrent('/app/profile') || isCurrent('/app/settings')
+    );
+
+    $effect(() => {
+        $page.url.pathname;
+        open = false;
+    });
 </script>
+
+<svelte:window onkeydown={(e) => e.key === 'Escape' && close()} />
 
 <header class="header">
     <div class="row">
@@ -140,72 +195,92 @@
     </nav>
 </header>
 
-<aside class="sidebar" class:open>
-    <a href="/app" class="side-logo" onclick={close}>
-        <img src="/images/bme-logo.jpg" alt="BME e-Serve" />
+<header class="topbar">
+    <a href="/app" class="top-brand">
+        <span class="top-logo"><img src="/images/bme-logo.jpg" alt="" /></span>
+        <span class="top-title">BME e-Serve</span>
     </a>
 
-    <button class="menu-btn" onclick={() => (open = !open)} aria-label="Toggle menu" aria-expanded={open}>
-        {#if open}
-            <X size={24} />
-        {:else}
-            <Menu size={24} />
-            {#if hasBadge}<span class="menu-dot" aria-label="Pending items"></span>{/if}
+    <div class="top-actions">
+        {#if can.has('cart') && !tabKeys.includes('cart')}
+            <a href="/app/quotes" class="top-btn" class:active={isCurrent('/app/quotes')} aria-label={count > 0 ? `Cart, ${count} items` : 'Cart'}>
+                <ShoppingCart size={20} />
+                {#if count > 0}<span class="badge top-badge">{count}</span>{/if}
+            </a>
         {/if}
-    </button>
-
-    <div class="side-body">
-        <nav class="side-group top">
-            <p class="side-greeting">Hi, <span class="name">{profile?.full_name ?? 'there'}</span></p>
-            {#if can.has('home')}
-                <a href="/app" class="side-link" class:active={$page.url.pathname === '/app'} onclick={close}>Home</a>
-            {/if}
-            {#if can.has('cart')}
-                <a href="/app/quotes" class="side-link" class:active={$page.url.pathname === '/app/quotes'} onclick={close}>
-                    <span>Cart</span>{#if count > 0}<span class="badge">{count}</span>{/if}
-                </a>
-            {/if}
-            {#if can.has('history')}
-                <a href="/app/history" class="side-link" class:active={$page.url.pathname.startsWith('/app/history')} onclick={close}>History</a>
-            {/if}
-            {#if can.has('requests')}
-                <a href="/app/requests" class="side-link" class:active={$page.url.pathname.startsWith('/app/requests')} onclick={close}>
-                    <span>Requests</span>{#if pendingCount > 0}<span class="badge">{pendingCount}</span>{/if}
-                </a>
-            {/if}
-            {#if can.has('enquiries')}
-                <a href="/app/enquiries" class="side-link" class:active={$page.url.pathname.startsWith('/app/enquiries')} onclick={close}><span>Enquiries</span>{#if enquiryCount > 0}<span class="badge">{enquiryCount}</span>{/if}</a>
-            {/if}
-            {#if can.has('analytics')}
-                <a href="/app/analytics" class="side-link" class:active={$page.url.pathname.startsWith('/app/analytics')} onclick={close}>Analytics</a>
-            {/if}
-            {#if can.has('others')}
-                <a href="/app/others" class="side-link" class:active={$page.url.pathname.startsWith('/app/others')} onclick={close}>Others</a>
-            {/if}
-        </nav>
-
-        <nav class="side-group bottom">
-            <div class="side-bell">
-                <ThemeToggle variant="segmented" />
-            </div>
-            {#if can.has('profile')}
-                <a href="/app/profile" class="side-link" class:active={$page.url.pathname.startsWith('/app/profile')} onclick={close}>Profile</a>
-            {/if}
-            <div class="side-bell">
-                <NotificationBell {notifications} {supabase} label="Notifications" role={profile?.role} />
-            </div>
-            {#if canSettings}
-                <a href="/app/settings" class="side-link" class:active={$page.url.pathname.startsWith('/app/settings')} onclick={close}>Settings</a>
-            {/if}
-            <form action="/logout" method="POST" onsubmit={endChatThenLogout}>
-                <button type="submit" class="side-link signout">Sign Out</button>
-            </form>
-        </nav>
+        {#if chatEnabled}
+            <button type="button" class="top-btn" onclick={() => chatOpen.set(true)} aria-label="Open assistant">
+                <Headset size={20} />
+            </button>
+        {/if}
+        <NotificationBell {notifications} {supabase} role={profile?.role} />
     </div>
-</aside>
+</header>
+
+<nav class="bottom-nav" aria-label="Main">
+    {#each tabs as t (t.key)}
+        {@const Icon = ICONS[t.key]}
+        <a href={t.href} class="tab" class:active={!open && isCurrent(t.href)} aria-current={isCurrent(t.href) ? 'page' : undefined} onclick={close}>
+            <span class="tab-icon">
+                <Icon size={22} />
+                {#if badgeFor(t.key) > 0}<span class="badge tab-badge">{badgeFor(t.key)}</span>{/if}
+            </span>
+            <span class="tab-label">{t.label}</span>
+        </a>
+    {/each}
+    <button type="button" class="tab" class:active={open || moreActive} onclick={() => (open = !open)} aria-expanded={open}>
+        <span class="tab-icon">
+            {#if open}<X size={22} />{:else}<Menu size={22} />{/if}
+            {#if moreHasBadge && !open}<span class="tab-dot" aria-label="Pending items"></span>{/if}
+        </span>
+        <span class="tab-label">More</span>
+    </button>
+</nav>
 
 {#if open}
-    <button class="backdrop" aria-label="Close menu" onclick={close}></button>
+    <button class="backdrop" aria-label="Close menu" onclick={close} transition:fade={{ duration: 150 }}></button>
+
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="More options" transition:fly={{ y: 40, duration: 200 }}>
+        <div class="sheet-user">
+            <span class="sheet-avatar"><UserRound size={20} /></span>
+            <span class="sheet-name">{profile?.full_name ?? 'there'}</span>
+        </div>
+
+        <div class="sheet-links">
+            {#each morePages as p (p.key)}
+                {@const Icon = ICONS[p.key]}
+                <a href={p.href} class="sheet-link" class:active={isCurrent(p.href)} onclick={close}>
+                    <Icon size={20} />
+                    <span>{p.label}</span>
+                    {#if badgeFor(p.key) > 0}<span class="badge">{badgeFor(p.key)}</span>{/if}
+                </a>
+            {/each}
+            {#if can.has('profile')}
+                <a href="/app/profile" class="sheet-link" class:active={isCurrent('/app/profile')} onclick={close}>
+                    <UserRound size={20} />
+                    <span>Profile</span>
+                </a>
+            {/if}
+            {#if canSettings}
+                <a href="/app/settings" class="sheet-link" class:active={isCurrent('/app/settings')} onclick={close}>
+                    <Settings size={20} />
+                    <span>Settings</span>
+                </a>
+            {/if}
+        </div>
+
+        <div class="sheet-row">
+            <span>Theme</span>
+            <ThemeToggle variant="segmented" />
+        </div>
+
+        <form action="/logout" method="POST" onsubmit={endChatThenLogout}>
+            <button type="submit" class="sheet-link signout">
+                <LogOut size={20} />
+                <span>Sign Out</span>
+            </button>
+        </form>
+    </div>
 {/if}
 
 <style>
@@ -375,27 +450,73 @@
         height: 100%;
         font-size: 14px;
     }
-    .side-greeting {
-        font-weight: 600;
-        color: var(--bme-muted);
-        margin: 0 0 8px 12px;
-        align-self: start;
+    .topbar,
+    .bottom-nav,
+    .sheet,
+    .backdrop {
+        display: none;
     }
 
-    .side-bell { 
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 4px 0 8px;
-        margin-right: auto;
-    }
+    @media (min-width: 769px) and (max-width: 1140px) {
+        .header {
+            display: grid;
+            grid-template-columns: auto minmax(0, 1fr);
+            align-items: center;
+            gap: 14px 12px;
+            height: auto;
+            padding: 12px 16px;
+        }
 
-    .sidebar { 
-        display: none; 
-    }
+        .header .row {
+            display: contents;
+        }
 
-    .backdrop { 
-        display: none; 
+        .header .row > div:first-child {
+            grid-area: 1 / 1;
+        }
+
+        .header .pages {
+            grid-area: 2 / 1 / auto / -1;
+            flex-wrap: wrap;
+            gap: 12px 14px;
+            margin: 0;
+        }
+
+        .header nav {
+            grid-area: 1 / 2;
+            justify-content: flex-end;
+            min-width: 0;
+        }
+
+        .header .column {
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 4px 14px;
+        }
+
+        .header .title-container {
+            align-self: center;
+        }
+
+        .header .greeting {
+            margin: 0;
+        }
+
+        .header .actions {
+            margin: 0;
+            gap: 10px;
+        }
+
+        .header .logo-tile {
+            width: 76px;
+            height: 60px;
+        }
+
+        .header .brand img {
+            height: 66px;
+        }
     }
 
     @media (max-width: 1024px) {
@@ -419,149 +540,296 @@
     }
 
     @media (max-width: 768px) {
-        .header { display: none; }
+        .header {
+            display: none;
+        }
 
-        .sidebar {
+        .topbar {
             display: flex;
-            flex-direction: column;
-            position: fixed;
-            margin: 10px 0;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            position: sticky;
             top: 0;
-            left: 0;
-            height: 100dvh;
-            width: 56px;
-            background: var(--bme-surface);
-            border-right: 1px solid var(--bme-border);
             z-index: 60;
-            overflow: hidden;
-            transition: width 0.3s ease;
+            height: var(--topbar-h);
+            padding: env(safe-area-inset-top, 0px) 10px 0 12px;
+            background: var(--bme-surface);
+            border-bottom: 1px solid var(--bme-border);
         }
 
-        .sidebar.open {
-            width: 80%;
-            box-shadow: 0 0 30px rgba(0, 0, 0, 0.18);
+        /* Lift the bar above the tab bar while the notification panel is open. */
+        .topbar:has(:global(.bell-backdrop)) {
+            z-index: 75;
         }
 
-        .menu-btn {
-            position: relative;
-            flex: 0 0 auto;
-            width: 56px;
-            height: 56px;
+        .top-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            min-height: 44px;
+        }
+
+        .top-logo {
             display: grid;
             place-items: center;
-            background: none;
-            border: none;
-            color: var(--bme-dark-blue);
-            cursor: pointer;
+            flex: 0 0 auto;
+            width: 40px;
+            height: 40px;
+            overflow: hidden;
+            border-radius: 9px;
+            background: #ffffff;
+            box-shadow: inset 0 0 0 1px rgba(7, 59, 112, 0.1);
         }
 
-        .menu-dot {
-            position: absolute;
-            top: 12px;
-            right: 12px;
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background: var(--bme-red);
-            border: 2px solid var(--bme-surface);
-            pointer-events: none;
-        }
-
-        .side-logo {
-            display: block;
-            padding: 8px;
-        }
-
-        .side-logo img {
+        .top-logo img {
             display: block;
             width: 100%;
             height: auto;
         }
 
-        .sidebar.open .side-logo {
-            padding: 12px 12px 6px;
+        .top-title {
+            overflow: hidden;
+            font-size: 17px;
+            font-weight: 700;
+            color: var(--bme-dark-blue);
+            white-space: nowrap;
+            text-overflow: ellipsis;
         }
 
-        .sidebar.open .side-logo img {
-            width: auto;
-            height: 60px;
+        :global(:root[data-theme='dark']) .top-title {
+            color: var(--bme-light-blue);
         }
 
-        .side-body {
-            display: none;
-            flex-direction: column;
-            flex: 1;
-            min-height: 0;
-            padding: 4px 12px 16px;
-            overflow-y: auto;
-        }
-
-        .sidebar.open .side-body {
-            display: flex;
-        }
-
-        .side-group {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-        }
-
-        .side-group.bottom {
-            margin-top: auto;
-            padding-top: 16px;
-        }
-
-        .side-link {
+        .top-actions {
             display: flex;
             align-items: center;
-            gap: 8px;
-            width: 100%;
-            padding: 11px 12px;
+            gap: 4px;
+            flex: 0 0 auto;
+        }
+
+        .top-btn {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 40px;
+            height: 40px;
+            padding: 0;
             border: none;
             border-radius: 8px;
             background: none;
             color: var(--bme-dark-blue);
-            font: inherit;
-            font-weight: 600;
-            text-align: left;
-            cursor: pointer;
         }
 
-        .side-link:hover {
-            background: var(--bme-bg);
-        }
-
-        .side-link.active {
-            background: var(--bme-dark-blue);
+        :global(:root[data-theme='dark']) .top-btn {
             color: #ffffff;
         }
 
-        .side-link .badge {
-            margin-left: auto;
+        .top-btn.active {
+            background: var(--bme-hover);
         }
 
-        .side-body form {
-            margin: 0;
-            width: 100%;
+        .top-badge {
+            position: absolute;
+            top: 0;
+            right: -2px;
+            min-width: 17px;
+            height: 17px;
+            padding: 0 4px;
+            font-size: 10.5px;
+        }
+
+        .bottom-nav {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
+            align-items: stretch;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            z-index: 67;
+            height: calc(60px + env(safe-area-inset-bottom, 0px));
+            padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+            gap: 0;
+            background: var(--bme-surface);
+            border-top: 1px solid var(--bme-border);
+        }
+
+        /* A dialog owns the screen while it is open. */
+        :global(:root:has(.modal-overlay)) .bottom-nav {
+            display: none;
+        }
+
+        .tab {
             display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            min-width: 0;
+            padding: 4px 2px;
+            border: none;
+            border-radius: 0;
+            background: none;
+            color: var(--bme-muted);
+            font: inherit;
+            font-size: 11px;
+            font-weight: 600;
+            -webkit-tap-highlight-color: transparent;
         }
 
-        .side-link.signout {
-            flex: 1;
-            width: 100%;
-            justify-content: flex-start;
-            text-align: left;
+        .tab.active {
+            color: var(--bme-dark-blue);
+        }
+
+        :global(:root[data-theme='dark']) .tab.active {
+            color: var(--bme-light-blue);
+        }
+
+        .tab-icon {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 48px;
+            height: 28px;
+            border-radius: 999px;
+        }
+
+        .tab.active .tab-icon {
+            background: var(--bme-hover);
+        }
+
+        .tab-label {
+            max-width: 100%;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .tab-badge {
+            position: absolute;
+            top: -3px;
+            right: 2px;
+            min-width: 17px;
+            height: 17px;
+            padding: 0 4px;
+            font-size: 10.5px;
+        }
+
+        .tab-dot {
+            position: absolute;
+            top: 2px;
+            right: 10px;
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: var(--bme-red);
         }
 
         .backdrop {
             display: block;
             position: fixed;
             inset: 0;
-            background: rgba(15, 23, 42, 0.4);
+            z-index: 65;
             border: none;
             border-radius: 0;
-            z-index: 55;
-            cursor: pointer;
+            background: rgba(15, 23, 42, 0.45);
+        }
+
+        .sheet {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: var(--nav-offset, 60px);
+            z-index: 66;
+            max-height: calc(100dvh - var(--nav-offset, 60px) - 24px);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding: 16px;
+            border-radius: 16px 16px 0 0;
+            border-bottom: 1px solid var(--bme-border);
+            background: var(--bme-surface);
+            box-shadow: 0 -12px 32px rgba(0, 0, 0, 0.2);
+        }
+
+        .sheet-user {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 700;
+        }
+
+        .sheet-avatar {
+            display: grid;
+            place-items: center;
+            flex: 0 0 auto;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--bme-hover);
+            color: var(--bme-dark-blue);
+        }
+
+        .sheet-name {
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        .sheet-links {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .sheet-link {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-height: 48px;
+            padding: 10px 12px;
+            border: 1px solid var(--bme-border);
+            border-radius: 10px;
+            background: none;
+            color: var(--bme-dark-blue);
+            font: inherit;
+            font-size: 15px;
+            font-weight: 600;
+            text-align: left;
+        }
+
+        :global(:root[data-theme='dark']) .sheet-link {
+            color: #ffffff;
+        }
+
+        .sheet-link.active {
+            border-color: var(--bme-dark-blue);
+            background: var(--bme-dark-blue);
+            color: #ffffff;
+        }
+
+        .sheet-link .badge {
+            margin-left: auto;
+        }
+
+        .sheet-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            font-weight: 600;
+        }
+
+        .sheet-link.signout {
+            justify-content: center;
+            width: 100%;
+            color: var(--bme-red);
         }
     }
 </style>

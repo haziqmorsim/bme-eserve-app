@@ -4,6 +4,8 @@
 	import { fly } from 'svelte/transition';
 	import { cubicInOut } from 'svelte/easing';
 	import { page } from '$app/state';
+	import { onDestroy } from 'svelte';
+	import { chatOpen } from '$lib/stores/chat';
 	import {
 		ALLOWED_IMAGE_TYPES,
 		MAX_MESSAGE_CHARS,
@@ -114,7 +116,9 @@
 		}
 	}
 
-	let open = $state(false);
+	let open = $derived($chatOpen);
+	const setOpen = (value: boolean) => chatOpen.set(value);
+	onDestroy(() => setOpen(false));
 	let input = $state('');
 	let loading = $state(false);
 	let messages = $state<Msg[]>([
@@ -404,6 +408,7 @@
 		>
 			<div class="chat-header">
 				<span>BME e-Serve Assistant</span>
+				<button type="button" class="chat-icon-btn chat-close" onclick={() => setOpen(false)} aria-label="Close assistant">×</button>
 			</div>
 
 			<div class="chat-messages" bind:this={scrollEl}>
@@ -416,7 +421,7 @@
 							<span class="chat-note">{m.note}</span>
 						{/if}
 						{#each segments(normalize(m.content)) as seg}
-							{#if seg.type === 'link'}<a href={seg.href} onclick={() => (open = false)}
+							{#if seg.type === 'link'}<a href={seg.href} onclick={() => setOpen(false)}
 									>{seg.text}</a
 								>
 							{:else if seg.type === 'bold'}<strong>{seg.text}</strong>
@@ -524,7 +529,7 @@
 
 	<button
 		class="chat-launcher"
-		onclick={() => (open = !open)}
+		onclick={() => setOpen(!open)}
 		aria-label={open ? 'Close assistant' : 'Open assistant'}
 	>
 		{#if open}×{:else}<Headset size={24} />{/if}
@@ -587,6 +592,10 @@
 		font-size: 1.3rem;
 		line-height: 1;
 		cursor: pointer;
+	}
+
+	.chat-close {
+		display: none;
 	}
 
 	.chat-messages {
@@ -800,6 +809,56 @@
 		.chat-panel {
 			width: 92vw;
 			height: min(30rem, 70vh);
+		}
+	}
+
+	@media (max-width: 768px) {
+		:global(:root:has(.topbar)) .chat-launcher {
+			display: none;
+		}
+
+		:global(:root:has(.topbar)) .chat-panel {
+			position: fixed;
+			inset: 0;
+			width: 100%;
+			height: 100dvh;
+			border-radius: 0;
+		}
+
+		:global(:root:has(.topbar)) .chat-header {
+			padding-top: calc(0.5rem + env(safe-area-inset-top, 0px));
+			padding-bottom: 0.5rem;
+		}
+
+		:global(:root:has(.topbar)) .chat-close {
+			display: grid;
+			place-items: center;
+			width: 40px;
+			height: 40px;
+			margin-left: auto;
+			font-size: 1.6rem;
+		}
+
+		:global(:root:has(.topbar)) .chat-input-row {
+			padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+		}
+
+		.chat-input-row input[type='text'] {
+			min-width: 0;
+		}
+
+		.chat-img-btn,
+		.chat-send {
+			min-height: 42px;
+		}
+
+		.chat-img-btn {
+			width: 42px;
+		}
+
+		.chat-feedback-btn {
+			min-width: 34px;
+			min-height: 34px;
 		}
 	}
 

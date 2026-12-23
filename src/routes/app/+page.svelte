@@ -205,6 +205,16 @@
         }
     }
 
+    @media (max-width: 768px) {
+        .empty-bp {
+            top: 140px;
+        }
+
+        .empty-text {
+            margin-top: 8px;
+        }
+    }
+
     @media (max-width: 640px) {
         .tabbar {
             width: 100%;

@@ -361,6 +361,11 @@
             // left = rotate, middle = zoom, right = pan; wheel = zoom
             controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
             controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+            // On phones the model fills most of the screen: leave vertical swipes to the page,
+            // so it can still be scrolled. Sideways swipes rotate and pinching zooms.
+            if (window.matchMedia('(max-width: 768px) and (pointer: coarse)').matches) {
+                renderer.domElement.style.touchAction = 'pan-y';
+            }
 
             let built: BuiltScene | null = null;
             let atHome = true;
@@ -1490,13 +1495,27 @@
 
     @container (max-width: 520px) {
         .tools {
-            left: 50%;
+            left: 6px;
+            right: 6px;
             top: auto;
-            bottom: 10px;
-            transform: translateX(-50%);
+            bottom: 8px;
             flex-direction: row;
             align-items: center;
-            max-width: calc(100cqw - 20px);
+            gap: 3px;
+            padding: 4px;
+        }
+
+        .tools .tb {
+            flex: 1 1 0;
+            justify-content: center;
+            height: 40px;
+            min-width: 0;
+            padding: 0;
+        }
+
+        .tools .tb .tl,
+        .tools .tb .cnt {
+            display: none;
         }
 
         .pop {
@@ -1517,8 +1536,8 @@
         }
 
         .chip {
-            font-size: 10.5px;
-            padding: 3px 6px;
+            font-size: 11px;
+            padding: 6px 8px;
         }
 
         .panel {

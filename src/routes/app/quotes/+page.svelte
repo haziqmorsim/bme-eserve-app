@@ -765,6 +765,33 @@
             right: 0;
         }
 
+        .row > span:nth-child(2) {
+            grid-column: 1;
+            justify-self: start;
+            align-self: center;
+            font-size: 13px;
+            color: var(--bme-muted);
+        }
+
+        .row > span:nth-child(3) {
+            grid-column: 2;
+            justify-self: end;
+        }
+
+        .row .left {
+            padding-right: 8px;
+        }
+
+        .row > span:last-child {
+            top: 8px;
+            right: -8px;
+        }
+
+        .remove {
+            width: 40px;
+            height: 40px;
+        }
+
         /* .total { 
             flex-direction: row; 
             justify-content: space-between; 

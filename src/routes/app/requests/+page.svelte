@@ -188,7 +188,7 @@
                 busy={assigning === q.id}
                 onassign={(id) => assign(q, id)} />
 
-            <table>
+            <table class="parts-list">
                 <thead>
                     <tr>
                         <th>Part Number</th>
@@ -569,6 +569,13 @@
 
         th, td {
             padding: 6px;
+        }
+    }
+
+    @media (max-width: 768px) {
+        .quote {
+            padding: 14px;
+            margin-bottom: 12px;
         }
     }
 </style>

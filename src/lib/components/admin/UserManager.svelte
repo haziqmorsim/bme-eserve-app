@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stackable } from '$lib/actions/stackable';
     import { invalidateAll } from "$app/navigation";
     import { addToast } from "$lib/stores/toast";
     import type { SupabaseClient } from "@supabase/supabase-js";
@@ -358,7 +359,7 @@
     {#if total === 0}
         <div class="adm-empty">No users found.</div>
     {:else}
-        <table class="adm-table">
+        <table class="adm-table" use:stackable>
             <thead>
                 <tr>
                     <th style="width: 40px; text-align: center;">

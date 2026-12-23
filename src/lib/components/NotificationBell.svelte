@@ -505,15 +505,36 @@
     @media (max-width: 768px) {
         .panel {
             position: fixed;
-            top: 100px;
-            left: 50%;
-            right: auto;
-            transform: translateX(-50%);
-            width: min(340px, calc(100vw - 32px));
+            top: calc(var(--topbar-h, 56px) + 6px);
+            left: 8px;
+            right: 8px;
+            width: auto;
+            max-width: none;
+        }
+
+        .panel-body {
+            max-height: calc(100dvh - var(--topbar-h, 56px) - var(--nav-offset, 0px) - 80px);
+        }
+
+        .mark-all {
+            min-height: 36px;
+        }
+
+        .sg-accept,
+        .sg-decline {
+            min-height: 40px;
         }
 
         .bell-btn {
             border: none;
+        }
+
+        .dot {
+            top: 7px;
+            right: 8px;
+            transform: none;
+            min-width: 10px;
+            height: 10px;
         }
     }
 </style>

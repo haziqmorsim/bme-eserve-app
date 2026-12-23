@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stackable } from '$lib/actions/stackable';
 	import { Plus } from '@lucide/svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { addToast } from '$lib/stores/toast';
@@ -136,7 +137,7 @@
 	<div class="card empty">No records matched your filters.</div>
 {:else}
 	<div class="card table-wrap">
-		<table>
+		<table use:stackable={{ title: 3 }}>
 			<thead>
 				<tr>
 					<th>Date</th><th>Project</th><th>Boiler</th><th>Part</th><th>Action</th><th class="num"
@@ -176,7 +177,7 @@
 	<div class="card empty">No replacements recorded yet.</div>
 {:else}
 	<div class="card table-wrap">
-		<table>
+		<table use:stackable={{ layout: 'grid' }}>
 			<thead>
 				<tr>
 					<th>Part</th>

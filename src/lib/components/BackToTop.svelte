@@ -103,6 +103,18 @@
         }
     }
 
+    @media (max-width: 768px) {
+        :global(:root:has(.bottom-nav)) .back-to-top,
+        :global(:root:has(.bottom-nav)) .back-to-top.above-chat {
+            right: 0.75rem;
+            bottom: calc(var(--nav-offset) + 0.75rem);
+        }
+
+        :global(:root:has(.modal-overlay)) .back-to-top {
+            display: none;
+        }
+    }
+
     @media print {
         .back-to-top {
             display: none;

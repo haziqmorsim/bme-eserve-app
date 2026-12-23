@@ -64,19 +64,19 @@
 {/snippet}
 
 {#snippet scopeRow()}
-    <div style="display:flex;align-items:center;gap:8px;margin:4px 0 14px;height:30px">
-        {@render bar('36px')}
+    <div class="scope-row">
+        <span class="scope-lbl">{@render bar('36px')}</span>
         {#each [92, 110, 112] as w, i (i)}
-            <span class="sk" style:width={`${w}px`} style="display:inline-block;height:30px;border-radius:999px">&nbsp;</span>
+            <span class="sk scope-pill" style:width={`${w}px`}>&nbsp;</span>
         {/each}
     </div>
 {/snippet}
 
 {#snippet assignRow()}
-    <div style="display:flex;align-items:center;gap:10px;min-height:36px;margin-top:12px">
-        {@render bar('76px')}
-        <span class="sk" style="display:inline-block;width:200px;height:34px">&nbsp;</span>
-        <span class="sk" style="display:inline-block;width:104px;height:30px">&nbsp;</span>
+    <div class="assign-row">
+        <span class="assign-lbl">{@render bar('76px')}</span>
+        <span class="sk assign-sel">&nbsp;</span>
+        <span class="sk assign-btn">&nbsp;</span>
     </div>
 {/snippet}
 
@@ -95,6 +95,7 @@
 {#snippet searchFilter(placeholderOnly: boolean = false)}
     <div class="card filters">
         <div class="f-search">{@render inp('search', '', '', '32px')}</div>
+        <span class="sk f-toggle"></span>
         {#each n(2) as i (i)}
             <label class="f">
                 <span class="f-lbl">{@render bar('46px')}</span>
@@ -2763,6 +2764,262 @@
         .bar-row {
             grid-template-columns: 76px 1fr auto;
             gap: 8px;
+        }
+    }
+
+    /* ---------- shared rows whose phone layout differs ---------- */
+    .f-toggle {
+        display: none;
+    }
+
+    .scope-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 4px 0 14px;
+        height: 30px;
+    }
+
+    .scope-pill {
+        display: inline-block;
+        height: 30px;
+        border-radius: 999px;
+    }
+
+    .assign-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 36px;
+        margin-top: 12px;
+    }
+
+    .assign-sel {
+        display: inline-block;
+        width: 200px;
+        height: 34px;
+    }
+
+    .assign-btn {
+        display: inline-block;
+        width: 104px;
+        height: 30px;
+    }
+
+    /* ---------- phones (mirrors the pages' 768px layouts) ---------- */
+    @media (max-width: 768px) {
+        .filters {
+            gap: 10px;
+            padding: 10px;
+            margin-bottom: 12px;
+        }
+
+        .f-search {
+            flex: 1 1 calc(100% - 54px);
+            min-width: 0;
+        }
+
+        .f-toggle {
+            display: block;
+            flex: 0 0 44px;
+            height: 44px;
+        }
+
+        .filters .f {
+            display: none;
+        }
+
+        /* boiler picker: one row */
+        .sidebar {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 44px;
+            column-gap: 8px;
+            padding: 10px;
+        }
+
+        .sidebar .search-row {
+            grid-area: 1 / 1;
+            margin: 0;
+        }
+
+        .sidebar .expand-all {
+            grid-area: 1 / 2;
+            width: 44px;
+            height: 44px;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        .scope-row {
+            gap: 6px;
+            height: 40px;
+            overflow: hidden;
+        }
+
+        .scope-lbl {
+            display: none;
+        }
+
+        .scope-pill {
+            flex: 1 0 0;
+            height: 40px;
+        }
+
+        .assign-row {
+            flex-wrap: wrap;
+            gap: 8px 10px;
+        }
+
+        .assign-lbl {
+            flex: 1 1 100%;
+        }
+
+        .assign-sel {
+            flex: 1 1 150px;
+            height: 44px;
+        }
+
+        .assign-btn {
+            height: 44px;
+        }
+
+        .rt-pill {
+            height: 40px;
+        }
+
+        .tabbar:has(> :nth-child(6)) {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .tabbar:has(> :nth-child(6)) .tab {
+            width: auto !important;
+        }
+
+        /* cart */
+        .q-row .q-part ~ span:nth-child(2) {
+            grid-column: 1;
+            align-self: center;
+        }
+
+        .q-row .q-qty {
+            grid-column: 2;
+            justify-self: end;
+        }
+
+        .q-row {
+            position: relative;
+        }
+
+        .q-row .q-x {
+            position: absolute;
+            top: 14px;
+            right: 0;
+        }
+
+        /* part lists: name and quantity, codes underneath */
+        .qt.qt {
+            display: block;
+            overflow: hidden;
+        }
+
+        .qt.qt thead {
+            display: none;
+        }
+
+        .qt.qt tbody {
+            display: block;
+        }
+
+        .qt.qt tr {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 40px;
+            gap: 2px 12px;
+            padding: 8px 0;
+            border-bottom: 1px solid var(--bme-border);
+        }
+
+        .qt.qt td {
+            padding: 0;
+            border: none;
+            text-align: left;
+        }
+
+        .qt.qt td:nth-child(2) {
+            grid-area: 1 / 1;
+        }
+
+        .qt.qt td:nth-child(4) {
+            grid-area: 1 / 2;
+        }
+
+        .qt.qt td:nth-child(1) {
+            grid-area: 2 / 1;
+        }
+
+        .qt.qt td:nth-child(3) {
+            grid-area: 2 / 2;
+        }
+
+        /* other tables: a list of cards */
+        .adm-table.adm-table,
+        .dt.dt,
+        .fc-table.fc-table {
+            display: block;
+            width: 100%;
+            overflow: hidden;
+            background: transparent;
+        }
+
+        .adm-table.adm-table thead,
+        .dt.dt thead,
+        .fc-table.fc-table thead {
+            display: none;
+        }
+
+        .adm-table.adm-table tbody,
+        .dt.dt tbody,
+        .fc-table.fc-table tbody {
+            display: block;
+        }
+
+        .adm-table.adm-table tr,
+        .dt.dt tr,
+        .fc-table.fc-table tr {
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 10px;
+            padding: 12px;
+            border: 1px solid var(--bme-border);
+            border-radius: 10px;
+        }
+
+        .adm-table.adm-table td,
+        .dt.dt td,
+        .fc-table.fc-table td {
+            display: block;
+            width: auto;
+            padding: 0;
+            border: none;
+            text-align: left;
+        }
+
+        .adm-table.adm-table td.chk {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+        }
+
+        .adm-table.adm-table .adm-actions {
+            margin-top: 6px;
+        }
+
+        .adm-table.adm-table .adm-actions > * {
+            flex: 1;
+            height: 40px;
         }
     }
 

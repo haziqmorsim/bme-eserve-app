@@ -66,4 +66,22 @@
         border-color: var(--bme-light-blue);
         color: #0b1620;
     }
+
+    @media (max-width: 768px) {
+        .scope {
+            flex-wrap: nowrap;
+            gap: 6px;
+            overflow-x: auto;
+        }
+
+        .scope-label {
+            display: none;
+        }
+
+        .pill {
+            flex: 1 0 auto;
+            height: 40px;
+            padding: 0 10px;
+        }
+    }
 </style>

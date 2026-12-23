@@ -1,6 +1,10 @@
+<script lang="ts">
+    const year = new Date().getFullYear();
+</script>
+
 <footer class="footer">
     <a href="/app/policy" class="link">Privacy Policy</a>&nbsp;|&nbsp;<a href="/app/faq" class="link">FAQ</a>
-    <p>© 2026 Boilermech Sdn Bhd. All rights reserved.</p>
+    <p>© {year} Boilermech Sdn Bhd. All rights reserved.</p>
 </footer>
 
 <style>
@@ -29,5 +33,17 @@
 
     .link:hover {
         text-decoration: underline;
+    }
+
+    @media (max-width: 768px) {
+        .footer {
+            margin: 0 12px;
+            padding: 8px 16px 14px;
+        }
+
+        .link {
+            margin-bottom: 0;
+            padding: 11px 8px;
+        }
     }
 </style>

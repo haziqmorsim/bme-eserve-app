@@ -134,4 +134,20 @@
         opacity: 0.6;
         cursor: default;
     }
+
+    @media (max-width: 768px) {
+        .assign-label {
+            flex: 1 1 100%;
+        }
+
+        .assign select {
+            flex: 1 1 150px;
+            min-width: 0;
+        }
+
+        .assign-me,
+        .assign-clear {
+            min-height: 44px;
+        }
+    }
 </style>

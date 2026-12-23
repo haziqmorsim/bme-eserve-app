@@ -146,7 +146,7 @@
 </script>
 
 <div class="shell">
-    <Header profile={data.profile} pendingCount={data.pendingCount} enquiryCount={data.enquiryCount} notifications={data.notifications} supabase={data.supabase} />
+    <Header profile={data.profile} pendingCount={data.pendingCount} enquiryCount={data.enquiryCount} notifications={data.notifications} supabase={data.supabase} chatEnabled={bool(settingsMap, 'chatbot_enabled', true)} />
     {#if maintenanceOn && isStaff}
         <div class="maint-bar">Maintenance mode is ON — customers cannot access the portal.</div>
     {/if}
@@ -195,7 +195,11 @@
 
     @media (max-width: 768px) {
         .shell {
-            padding-left: 56px;
+            padding-bottom: var(--nav-offset, 0px);
+        }
+
+        main {
+            padding: 12px;
         }
     }
 </style>

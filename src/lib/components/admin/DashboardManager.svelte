@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stackable } from '$lib/actions/stackable';
     import Modal from "./Modal.svelte";
     import { addToast } from "$lib/stores/toast";
     import { invalidateAll } from "$app/navigation";
@@ -439,7 +440,7 @@
         {#if sortedMetrics.length === 0}
             <div class="adm-empty">No metrics defined yet.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr><th>Label</th><th>Unit</th><th>Key</th><th>Visible</th><th>Actions</th></tr>
                 </thead>
@@ -471,7 +472,7 @@
         {#if sortedMetrics.length === 0}
             <div class="adm-empty">No metrics defined yet.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr><th>Label</th><th>Unit</th><th>Key</th><th>Visible</th><th>Actions</th></tr>
                 </thead>
@@ -503,7 +504,7 @@
         {#if sortedRul.length === 0}
             <div class="adm-empty">No RUL cards defined yet.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr><th>Boiler</th><th>Label</th><th>Section</th><th>Visible</th><th>Actions</th></tr>
                 </thead>
@@ -536,7 +537,7 @@
         {#if sortedMotors.length === 0}
             <div class="adm-empty">No motors defined yet.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr><th>Boiler</th><th>Name</th><th>Code</th><th>Actions</th></tr>
                 </thead>
@@ -565,7 +566,7 @@
         {#if sortedCells.length === 0}
             <div class="adm-empty">No motor cells defined yet.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr><th>Label</th><th>Unit</th><th>Data</th><th>Visible</th><th>Actions</th></tr>
                 </thead>
@@ -642,7 +643,7 @@
         {#if sortedBaselines.length === 0}
             <div class="adm-empty">No baselines set. Every boiler currently uses the fleet-wide thresholds.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr>
                         <th>Boiler</th><th>Metric</th><th class="dm-center">Baseline</th>
@@ -692,7 +693,7 @@
         {#if sortedIndicators.length === 0}
             <div class="adm-empty">No indicators configured.</div>
         {:else}
-            <table class="adm-table">
+            <table class="adm-table" use:stackable>
                 <thead>
                     <tr>
                         <th>Indicator</th><th>Formula</th><th class="dm-center">Trigger</th>

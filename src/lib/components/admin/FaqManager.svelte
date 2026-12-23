@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stackable } from '$lib/actions/stackable';
     import { invalidateAll } from "$app/navigation";
     import { addToast } from "$lib/stores/toast";
     import type { SupabaseClient } from "@supabase/supabase-js";
@@ -264,7 +265,7 @@
     {#if count === 0}
         <div class="adm-empty">No questions found.</div>
     {:else}
-        <table class="adm-table">
+        <table class="adm-table" use:stackable>
             <thead>
                 <tr><th>Order</th><th>Question</th><th>Answer</th><th>Published</th><th>Actions</th></tr>
             </thead>

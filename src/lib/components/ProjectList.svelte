@@ -469,4 +469,47 @@
             display: none;
         }
     }
+
+    @media (max-width: 768px) {
+        .sidebar {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 44px;
+            column-gap: 8px;
+            padding: 10px;
+        }
+
+        .search-row {
+            grid-area: 1 / 1;
+            margin: 0;
+        }
+
+        .expand-all {
+            grid-area: 1 / 2;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+            margin: 0;
+            padding: 0;
+        }
+
+        .expand-all > span:first-child {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
+        .list-wrap,
+        .no-boilers {
+            grid-column: 1 / -1;
+        }
+
+        .list-wrap:not(.collapsed) {
+            margin-top: 10px;
+            max-height: 50dvh;
+            overflow-y: auto;
+        }
+    }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stackable } from '$lib/actions/stackable';
 	import SearchFilter from '$lib/components/SearchFilter.svelte';
 	import { emptyFilters, isActive, matches } from '$lib/filters';
 
@@ -100,7 +101,7 @@
 		</div>
 	{:else}
 		<div class="card table-wrap">
-			<table>
+			<table use:stackable={{ title: 4 }}>
 				<thead>
 					<tr>
 						<th>Status</th>

@@ -326,7 +326,7 @@
                         <p class="cust-info">Name: <strong>{g.customer.full_name ?? '—'}</strong></p>
                     </div>
 
-                    <table>
+                    <table class="parts-list">
                         <thead>
                             <tr><th>Part Number</th><th>Part Name</th><th>Boiler</th><th>Quantity</th></tr>
                         </thead>
@@ -482,7 +482,7 @@
                         message={q.customer_message}
                     />
 
-                    <table>
+                    <table class="parts-list">
                         <thead>
                             <tr><th>Part Number</th><th>Part Name</th><th>Boiler</th><th>Quantity</th></tr>
                         </thead>

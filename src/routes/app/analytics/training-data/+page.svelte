@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stackable } from '$lib/actions/stackable';
     import { Download, Check, Circle } from '@lucide/svelte';
     import RunJobButton from '$lib/components/analytics/RunJobButton.svelte';
 
@@ -132,7 +133,7 @@
 
 {#if data.model.runs.length}
     <div class="card runs">
-        <table>
+        <table use:stackable={{ layout: 'grid' }}>
             <thead>
                 <tr>
                     <th>Run</th>
@@ -229,7 +230,7 @@
     <div class="card empty">No resolved suggestions yet.</div>
 {:else}
     <div class="card scroll-x">
-        <table>
+        <table use:stackable={{ layout: 'grid' }}>
             <thead>
                 <tr><th>Stated confidence</th><th class="num">Reviewed</th><th class="num">Correct</th><th class="num">Accuracy</th></tr>
             </thead>
@@ -262,7 +263,7 @@
     {#if data.coverage.topClasses.length === 0}
         <p class="empty">No parts have labels yet.</p>
     {:else}
-        <table>
+        <table use:stackable={{ layout: 'grid' }}>
             <thead>
                 <tr><th>Part</th><th class="num">Chat</th><th class="num">Enquiries</th><th class="num">Total</th><th class="col-hide">Toward {data.coverage.target}</th></tr>
             </thead>

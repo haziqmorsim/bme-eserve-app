@@ -582,7 +582,8 @@
 		<div class="card design-card">
 			<div class="design-head">
 				<h3><span class="live-dot" aria-hidden="true"></span>Boiler Schematic</h3>
-				<span class="hint">Drag to rotate, right-drag to move, scroll to zoom. Click a section to view its readings.</span>
+				<span class="hint mouse-only">Drag to rotate, right-drag to move, scroll to zoom. Click a section to view its readings.</span>
+				<span class="hint touch-only">Swipe sideways to rotate, pinch to zoom. Tap a section to view its readings.</span>
 			</div>
 			<Boiler3D {def} {sections} mode="dashboard" boilerCode={boiler.code} readings={liveReadings} imageUrl={boiler.design_image_url} />
 		</div>
@@ -1304,6 +1305,9 @@
 	}
 	.mt-add:hover:not(:disabled) { background: var(--bme-darker-blue); }
 	.mt-add:disabled { opacity: 0.5; cursor: not-allowed; }
+	@media (max-width: 768px) {
+		.mt-add { min-height: 40px; }
+	}
 
 	.ind-list { display: flex; flex-direction: column; gap: 12px; }
 	.ind { padding: 16px 18px; border-left: 3px solid transparent; }

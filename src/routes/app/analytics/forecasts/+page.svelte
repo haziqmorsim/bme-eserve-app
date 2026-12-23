@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stackable } from '$lib/actions/stackable';
     import ForecastTrendChart from "./ForecastTrendChart.svelte";
     import RunJobButton from "$lib/components/analytics/RunJobButton.svelte";
 
@@ -132,7 +133,7 @@
         {#each projects as [project, rows] (project)}
             <div class="project">
                 <h3>{project}</h3>
-                <table>
+                <table use:stackable>
                     <thead>
                         <tr>
                             <th style="text-align: center;">Part</th>
@@ -260,7 +261,7 @@
             {data.replacementRun?.notes ?? 'No predictions yet. They appear after the weekly job runs.'}
         </p>
     {:else}
-        <table>
+        <table use:stackable={{ title: 2 }}>
             <thead>
                 <tr>
                     <th>Project</th>

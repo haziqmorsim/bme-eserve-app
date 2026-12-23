@@ -818,4 +818,11 @@
             justify-content: center;
         }
     }
+
+    @media (max-width: 768px) {
+        .rbtn,
+        .rchange {
+            min-height: 40px;
+        }
+    }
 </style>

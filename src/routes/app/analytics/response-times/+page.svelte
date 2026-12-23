@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { stackable } from '$lib/actions/stackable';
     import LineChart from "$lib/components/analytics/LineChart.svelte";
     import { RANGE_OPTIONS, fmtDur, type Bucket } from "$lib/response-stats";
 
@@ -140,7 +141,7 @@
         <h2>Team scorecard</h2>
         <p class="hint top">Closed and replied items are credited to the person who closed or replied, for {rangeLabel}. "Open" and "Overdue" show what is assigned to each person right now.</p>
         <div class="tablewrap">
-            <table>
+            <table use:stackable={{ layout: 'grid' }}>
                 <thead>
                     <tr class="groups">
                         <th></th>
@@ -502,4 +503,13 @@
 			padding: 14px 12px;
 		}
 	}
+
+    @media (max-width: 768px) {
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 40px;
+        }
+    }
 </style>

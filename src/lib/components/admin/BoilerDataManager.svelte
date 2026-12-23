@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { stackable } from '$lib/actions/stackable';
 	import { invalidateAll } from '$app/navigation';
 	import { addToast } from '$lib/stores/toast';
 	import type { SupabaseClient } from '@supabase/supabase-js';
@@ -250,7 +251,7 @@
 		{#if mySpecs.length === 0}
 			<div class="adm-empty">No specifications for this boiler yet.</div>
 		{:else}
-			<table class="adm-table">
+			<table class="adm-table" use:stackable>
 				<thead>
 					<tr><th>Order</th><th>Label</th><th>Value</th><th>Actions</th></tr>
 				</thead>
@@ -289,7 +290,7 @@
 		{#if myReadings.length === 0}
 			<div class="adm-empty">No section readings for this boiler yet.</div>
 		{:else}
-			<table class="adm-table">
+			<table class="adm-table" use:stackable>
 				<thead>
 					<tr><th>Order</th><th>Section</th><th>State</th><th>Readings</th><th>Actions</th></tr>
 				</thead>
